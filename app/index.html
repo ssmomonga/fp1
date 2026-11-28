@@ -202,39 +202,70 @@ async function loadItems(){
 
 /* ---------- 解答履歴（実施回ごとに1ドキュメント、各肢の直近10回） ----------
    doc "h-202601" = { h: { "202601-k01-1": [[1, 1767225600], [0, ...]] } }  (古い→新しい) */
-const Hist={mode:"none",docs:{},flags:{},flagDoc:false,col:null,loaded:false,
+/* 通信を減らすため、○×・フラグの変更はいったん端末内（pending）にため、「次の肢へ」などでまとめてサーバーに書き込む。
+   pending はブラウザを閉じても失われないよう localStorage（fp1.pending）にも保存し、次回起動時に送る。 */
+const PKEY="fp1.pending";
+const Hist={mode:"none",docs:{},flags:{},flagDoc:false,exists:new Set(),col:null,loaded:false,
+  pending:{h:{},f:{}},flushing:false,
   async init(){
     let db=null,uid=null;
     try{if(window.claude?.use){db=await claude.use("db");const user=await claude.use("user");uid=user?await user.id():null;}}catch{}
     if(db&&uid){
       this.mode="db";this.col=db.collection("data/users/"+uid);
+      const pd=lsGet(PKEY,null);if(pd&&typeof pd==="object")this.pending={h:pd.h||{},f:pd.f||{}};
+      let first=true;
       const timer=setTimeout(()=>{if(!this.loaded){setNote("履歴の保存先に接続できません");}},10000);
       this.col.onSnapshot(snap=>{
         if(!snap.metadata.fromCache)clearTimeout(timer);
-        const d={};let fl={},hasFl=false;
-        for(const s of snap.docs){if(s.id.startsWith("h-")){d[s.id.slice(2)]=s.data()?.h||{};}else if(s.id==="flags"){fl=s.data()?.f||{};hasFl=true;}}
-        this.docs=d;this.flags=fl;this.flagDoc=hasFl;this.loaded=true;setNote("履歴はあなた専用の領域に保存");if(!quiz||quiz.done)render();
+        const d={};let fl={},hasFl=false;const ex=new Set();
+        for(const s of snap.docs){if(s.id.startsWith("h-")){d[s.id.slice(2)]=s.data()?.h||{};ex.add(s.id.slice(2));}else if(s.id==="flags"){fl=s.data()?.f||{};hasFl=true;}}
+        for(const[ek,m]of Object.entries(this.pending.h))d[ek]={...(d[ek]||{}),...m};   // 未送信の変更を上に重ねる
+        this.docs=d;this.flags={...fl,...this.pending.f};this.flagDoc=hasFl;this.exists=ex;
+        this.loaded=true;setNote("履歴はあなた専用の領域に保存");
+        if(first&&!snap.metadata.fromCache){first=false;if(this.hasPending())this.flush();}  // 前回送れなかった分
+        if(!quiz||quiz.done)render();
       },e=>{clearTimeout(timer);this.loaded=true;setNote("履歴の保存先エラー（"+e.code+"）");render();});
     }else{this.mode="local";this.docs=lsGet("fp1.hist",{});this.flags=lsGet("fp1.flags",{});this.loaded=true;setNote("履歴はこのブラウザにのみ保存");render();}
   },
   get(id){return this.docs[id.slice(0,6)]?.[id]||[];},
-  async record(id,ok){
+  hasPending(){return Object.keys(this.pending.h).length>0||Object.keys(this.pending.f).length>0;},
+  savePending(){lsSet(PKEY,this.pending);},
+  record(id,ok){   // 通信しない
     const ek=id.slice(0,6);const arr=[...this.get(id),[ok?1:0,Math.floor(Date.now()/1000)]].slice(-HIST_MAX);
-    const had=!!this.docs[ek];this.docs[ek]={...(this.docs[ek]||{}),[id]:arr};
-    if(this.mode==="db"){const ref=this.col.doc("h-"+ek);
-      if(had)await ref.update({h:{[id]:arr}});else await ref.set({h:this.docs[ek]});}
+    this.docs[ek]={...(this.docs[ek]||{}),[id]:arr};
+    if(this.mode==="db"){(this.pending.h[ek]=this.pending.h[ek]||{})[id]=arr;this.savePending();}
     else lsSet("fp1.hist",this.docs);},
   flagged(id){return this.flags[id]!==0;},  // 初期状態はフラグあり。外した肢だけ 0 を記録
-  async toggleFlag(id){
+  toggleFlag(id){   // 通信しない
     const v=this.flagged(id)?0:1;this.flags={...this.flags,[id]:v};
-    if(this.mode==="db"){const ref=this.col.doc("flags");
-      if(this.flagDoc)await ref.update({f:{[id]:v}});else{this.flagDoc=true;await ref.set({f:this.flags});}}
+    if(this.mode==="db"){this.pending.f[id]=v;this.savePending();}
     else lsSet("fp1.flags",this.flags);
     return v;},
+  async flush(){   // ためた変更をまとめて書き込む（変更のあった記録だけ。履歴は試験回ごと、フラグは1つの記録）
+    if(this.mode!=="db"||this.flushing||!this.hasPending())return;
+    this.flushing=true;
+    const snapH=this.pending.h,snapF=this.pending.f;this.pending={h:{},f:{}};this.savePending();
+    const failH={};let failF=null;
+    for(const[ek,m]of Object.entries(snapH)){
+      try{const ref=this.col.doc("h-"+ek);
+        if(this.exists.has(ek))await ref.update({h:m});else{await ref.set({h:this.docs[ek]||m});this.exists.add(ek);}}
+      catch(e){failH[ek]=m;}}
+    if(Object.keys(snapF).length){
+      try{const ref=this.col.doc("flags");
+        if(this.flagDoc)await ref.update({f:snapF});else{await ref.set({f:this.flags});this.flagDoc=true;}}
+      catch(e){failF=snapF;}}
+    if(Object.keys(failH).length||failF){   // 失敗分は戻して次の機会に再送
+      for(const[ek,m]of Object.entries(failH))this.pending.h[ek]={...m,...(this.pending.h[ek]||{})};
+      if(failF)this.pending.f={...failF,...this.pending.f};
+      this.savePending();toast("履歴を保存できませんでした。次の操作のときに再送します");}
+    this.flushing=false;},
   async clearAll(){
-    if(this.mode==="db"){for(const ek of Object.keys(this.docs))await this.col.doc("h-"+ek).delete();}
+    this.pending={h:{},f:this.pending.f};this.savePending();
+    if(this.mode==="db"){for(const ek of Object.keys(this.docs))await this.col.doc("h-"+ek).delete();this.exists=new Set();}
     this.docs={};if(this.mode!=="db")lsSet("fp1.hist",{});}
 };
+// 画面を閉じる・別アプリに切り替えるときは、未送信分を送っておく（送れなくても次回起動時に送る）
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")Hist.flush();});
 function statOf(id){const a=Hist.get(id);const n=a.length,ok=a.reduce((s,x)=>s+x[0],0);
   return{n,ok,rate:n?ok/n*100:null,last:n?(a[n-1][0]?"ok":"ng"):null,arr:a};}
 function rateBucket(r){if(r==null)return null;return r<25?"0":r<50?"25":r<75?"50":"75";}
@@ -253,7 +284,7 @@ function loadSession(){
   let i=s.i;if(s.picked!=null)i++;           // 解答直後に閉じた場合は次の肢から
   if(i>=s.list.length||!s.list.slice(i).some(id=>BYID.has(id)))return null;
   return{list:s.list,i,picked:null,results:s.results.filter(r=>r&&BYID.has(r.id)),savedAt:s.savedAt};}
-function startQuiz(ids){quiz={list:ids,i:0,picked:null,results:[]};pendingDiscard=false;saveSession();render();window.scrollTo(0,0);}
+function startQuiz(ids){Hist.flush();quiz={list:ids,i:0,picked:null,results:[]};pendingDiscard=false;saveSession();render();window.scrollTo(0,0);}
 
 /* ---------- ルーティング ---------- */
 const VIEWS=["drill","stats","about"];
@@ -342,9 +373,7 @@ function resumePanel(){
 const FLAG_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>';
 function flagBtn(id,compact){
   const on=Hist.flagged(id);
-  const b=h("button",{class:"flagbtn"+(compact?" icon":""),"aria-pressed":String(on),"aria-label":on?"フラグを外す":"フラグを付ける",title:on?"フラグを外す":"フラグを付ける",onclick:async()=>{
-    try{const v=await Hist.toggleFlag(id);toast(v?"フラグを付けました":"フラグを外しました");}catch(e){toast("フラグを保存できませんでした（"+(e?.code||"error")+"）");}
-    render();}});
+  const b=h("button",{class:"flagbtn"+(compact?" icon":""),"aria-pressed":String(on),"aria-label":on?"フラグを外す":"フラグを付ける",title:on?"フラグを外す":"フラグを付ける",onclick:()=>{Hist.toggleFlag(id);render();}});
   b.innerHTML=FLAG_SVG;if(!compact)b.append(on?"フラグ付き":"フラグ");return b;}
 
 /* ---------- 解答画面 ---------- */
@@ -364,7 +393,7 @@ function viewQuiz(){
   s.append(h("div",{class:"q-head"},
     h("span",{class:"num",text:`${quiz.i+1} / ${quiz.list.length}`}),
     h("div",{class:"progress"},h("i",{style:`width:${quiz.i/quiz.list.length*100}%`})),
-    h("button",{class:"btn small",text:"中断する",onclick:()=>{saveSession();if(quiz.results.length){quiz.done=true;quiz.paused=true;}else quiz=null;render();}})));
+    h("button",{class:"btn small",text:"中断する",onclick:()=>{Hist.flush();saveSession();if(quiz.results.length){quiz.done=true;quiz.paused=true;}else quiz=null;render();}})));
   const p=h("div",{class:"panel"});
   p.append(h("div",{class:"row"},h("span",{class:"tag",text:`${it.cat} ${CATNAME[it.cat]||""}`}),h("span",{class:"hint",text:SUBNAME[it.sub]||""}),
     h("span",{class:"qid",style:"margin-left:auto",text:it.id}),flagBtn(it.id,true)));
@@ -374,23 +403,23 @@ function viewQuiz(){
   const ox=h("div",{class:"ox"});
   [[true,"○","適切・正しい"],[false,"×","不適切・誤り"]].forEach(([v,mk,lb])=>{
     let cls="";if(picked!=null){if(v===it.answer)cls="correct";else if(v===picked)cls="wrong";}
-    ox.append(h("button",{class:cls,disabled:picked!=null,onclick:()=>answer(v)},h("b",{text:mk}),h("span",{text:lb})));});
+    ox.append(h("button",{class:cls,disabled:picked!=null,"aria-label":`${mk}（${lb}）`,onclick:()=>answer(v)},h("b",{text:mk})));});
   p.append(ox);
   if(picked!=null){const ok=picked===it.answer;
     p.append(h("div",{class:"verdict "+(ok?"ok":"ng"),text:(ok?"正解":"不正解")+`　この肢は ${it.answer?"○（適切）":"×（不適切）"}`}));
     if(it.law)p.append(h("div",{class:"lawnote"},h("b",{text:"法改正等の注意　"}),it.law));
     if(it.expl)p.append(h("p",{class:"explain",text:it.expl}));
     const st=statOf(it.id);
-    p.append(h("div",{class:"row"},h("span",{class:"label",text:"直近の履歴"}),histDots(st.arr),h("span",{class:"hint num",text:`${st.ok}/${st.n}`}),h("span",{class:"hint",text:"○正解 ●誤答（古い順）"})));
+    p.append(h("div",{class:"row"},h("span",{class:"label",text:"直近の履歴"}),histDots(st.arr),h("span",{class:"hint num",text:`${st.ok}/${st.n}`})));
     p.append(h("div",{class:"row"},h("button",{class:"btn primary",text:quiz.i+1<quiz.list.length?"次の肢へ":"結果を見る",onclick:next}),h("span",{class:"kbd",text:"Enter で次へ"})));
   }else p.append(h("span",{class:"kbd",text:"キーボード: O または 1 で○、X または 2 で×、F でフラグ"}));
   s.append(p);return s;}
 async function answer(v){
   if(quiz.picked!=null)return;const it=BYID.get(quiz.list[quiz.i]);const ok=v===it.answer;
   quiz.picked=v;quiz.results.push({id:it.id,ok});saveSession();
-  try{await Hist.record(it.id,ok);}catch(e){toast("履歴の保存に失敗しました（"+(e?.code||"error")+"）");}
+  Hist.record(it.id,ok);
   render();}
-function next(){quiz.i++;quiz.picked=null;if(quiz.i>=quiz.list.length){quiz.done=true;clearSession();}else saveSession();render();window.scrollTo(0,0);}
+function next(){Hist.flush();quiz.i++;quiz.picked=null;if(quiz.i>=quiz.list.length){quiz.done=true;clearSession();}else saveSession();render();window.scrollTo(0,0);}
 document.addEventListener("keydown",e=>{
   if(!quiz||quiz.done||current()!=="drill")return;
   if(e.metaKey||e.ctrlKey||e.altKey)return;
@@ -410,7 +439,7 @@ function viewResult(s){
       h("div",{class:"row",style:"gap:6px"},h("span",{class:"hint",text:"正解 "+(it.answer?"○":"×")}),flagBtn(it.id,true))))));}
   p.append(h("div",{class:"row"},
     wrong.length&&!quiz.paused?h("button",{class:"btn primary",text:`間違えた${wrong.length}肢をもう一度`,onclick:()=>startQuiz(shuffle(wrong.map(x=>x.id)))}):null,
-    h("button",{class:"btn",text:"出題設定に戻る",onclick:()=>{quiz=null;render();}})));
+    h("button",{class:"btn",text:"出題設定に戻る",onclick:()=>{Hist.flush();quiz=null;render();}})));
   s.append(p);return s;}
 
 /* ---------- 成績 ---------- */
