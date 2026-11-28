@@ -7,7 +7,7 @@
 :root{
   --paper:#f6f8f5; --sheet:#ffffff; --ink:#1c2433; --muted:#5d6878; --line:#d5ddd6;
   --accent:#2f4fa8; --accent-soft:#e6ebf8; --bubble:#d07a63; --bubble-soft:#fbeee9;
-  --ok:#1f7a4d; --ok-soft:#e3f3ea; --ng:#b3302b; --ng-soft:#f9e5e3; --warn:#9a6a00; --warn-soft:#fbf1d9;
+  --figbg:#ffffff; --ok:#1f7a4d; --ok-soft:#e3f3ea; --ng:#b3302b; --ng-soft:#f9e5e3; --warn:#9a6a00; --warn-soft:#fbf1d9;
   --f-display:"Zen Kaku Gothic New","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;
   --f-body:"BIZ UDPGothic","Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;
   --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
@@ -16,11 +16,11 @@
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --paper:#12161d; --sheet:#1a2029; --ink:#e6e9ee; --muted:#9aa5b4; --line:#2d3642;
   --accent:#8fa8ff; --accent-soft:#232d48; --bubble:#e39a85; --bubble-soft:#3a2622;
-  --ok:#5cc98f; --ok-soft:#173326; --ng:#ff8a80; --ng-soft:#3c1d1b; --warn:#e3b341; --warn-soft:#352b12; color-scheme:dark}}
+  --figbg:#ffffff; --ok:#5cc98f; --ok-soft:#173326; --ng:#ff8a80; --ng-soft:#3c1d1b; --warn:#e3b341; --warn-soft:#352b12; color-scheme:dark}}
 :root[data-theme="dark"]{
   --paper:#12161d; --sheet:#1a2029; --ink:#e6e9ee; --muted:#9aa5b4; --line:#2d3642;
   --accent:#8fa8ff; --accent-soft:#232d48; --bubble:#e39a85; --bubble-soft:#3a2622;
-  --ok:#5cc98f; --ok-soft:#173326; --ng:#ff8a80; --ng-soft:#3c1d1b; --warn:#e3b341; --warn-soft:#352b12; color-scheme:dark}
+  --figbg:#ffffff; --ok:#5cc98f; --ok-soft:#173326; --ng:#ff8a80; --ng-soft:#3c1d1b; --warn:#e3b341; --warn-soft:#352b12; color-scheme:dark}
 *{box-sizing:border-box}
 body{background:var(--paper);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.75}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--sheet)}
@@ -98,6 +98,8 @@ section.view{display:flex;flex-direction:column;gap:18px}
 .verdict{display:flex;align-items:center;gap:10px;font-family:var(--f-display);font-weight:900;font-size:1.1rem}
 .verdict.ok{color:var(--ok)} .verdict.ng{color:var(--ng)}
 .explain{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-size:.93rem}
+.figwrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--figbg)}
+.figwrap img{display:block;width:100%;min-width:520px;height:auto}
 .lawnote{border:1px solid var(--warn);background:var(--warn-soft);border-radius:8px;padding:10px 12px;font-size:.86rem;white-space:pre-wrap;overflow-wrap:anywhere}
 .lawnote b{color:var(--warn)}
 .hist{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
@@ -398,6 +400,7 @@ function viewQuiz(){
   p.append(h("div",{class:"row"},h("span",{class:"tag",text:`${it.cat} ${CATNAME[it.cat]||""}`}),h("span",{class:"hint",text:SUBNAME[it.sub]||""}),
     h("span",{class:"qid",style:"margin-left:auto",text:it.id}),flagBtn(it.id,true)));
   if(it.stem)p.append(h("p",{class:"stem",text:it.stem}));
+  if(it.fig)p.append(h("div",{class:"figwrap"},h("img",{src:it.fig,alt:"問題の図（原本から転載）",loading:"lazy"})));
   p.append(h("p",{class:"stmt",text:it.stmt}));
   const picked=quiz.picked;
   const ox=h("div",{class:"ox"});

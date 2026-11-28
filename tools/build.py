@@ -11,8 +11,9 @@ def parse_au(path):
         line=line.rstrip('\n')
         if not line.strip():continue
         if line.startswith('@'):
-            p=line[1:].split();cur={'q':int(p[0]),'sub':p[1],'type':p[2] if len(p)>2 else '','limbs':[],'S':None};qs[cur['q']]=cur
+            p=line[1:].split();cur={'q':int(p[0]),'sub':p[1],'type':p[2] if len(p)>2 else '','limbs':[],'S':None,'F':''};qs[cur['q']]=cur
         elif line.startswith('S:'):cur['S']=line[2:].strip().replace('\\n','\n')
+        elif line.startswith('F:'):cur['F']=line[2:].strip()
         elif line.startswith('L:'):
             m=re.match(r'L:([ox])\s*(.*)',line)
             if not m: raise SystemExit(f'{path}: L: の後に当時の正誤 o/x が必要: {line[:50]}')
@@ -48,13 +49,14 @@ def build(ym):
             exp={1:1,2:2,3:3,4:0}.get(off)
             if len(o)!=exp: errs.append(f'Q{qn}: 個数問題 正解{exp}つ だが○={len(o)}')
         if kind=='combo': errs.append(f'Q{qn}: (注意) 組合せ問題は自動照合できないため目視確認が必要') if False else None
+        if A['F'] and not os.path.exists(os.path.join('..','app',A['F'])): errs.append(f'Q{qn}: 図 {A["F"]} が app/ にない')
         if kind=='calc' and not A['S']: errs.append(f'Q{qn}: 計算問題の設問(S:)がない')
         for l in L:
             stmt=l.get('stmt') or (src[l['n']-1] if l['n']<=len(src) else None)
             if not stmt: errs.append(f'Q{qn}-{l["n"]}: 肢文なし');continue
             if not l['e']: errs.append(f'Q{qn}-{l["n"]}: 解説なし')
             out.append({'id':f'{y}{r:02d}-k{qn:02d}-{l["n"]}','year':y,'round':r,'q':qn,'limb':l['n'],'cat':A['sub'][0],'sub':A['sub'],
-                'stem':A['S'] or stem_of(E),'stmt':stmt,'answer':l['a'],'expl':l['e'],'law':l['law'],'kind':kind})
+                'stem':A['S'] or stem_of(E),'stmt':stmt,'answer':l['a'],'expl':l['e'],'law':l['law'],'kind':kind,**({'fig':A['F']} if A['F'] else {})})
     return out,errs
 if __name__=='__main__':
     allrec=[];bad=False;only=sys.argv[1:]
