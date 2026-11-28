@@ -11,7 +11,7 @@ def parse_au(path):
         line=line.rstrip('\n')
         if not line.strip():continue
         if line.startswith('@'):
-            p=line[1:].split();cur={'q':int(p[0]),'sub':p[1],'type':p[2] if len(p)>2 else '','limbs':[],'S':None,'F':''};qs[cur['q']]=cur
+            p=line[1:].split();cur={'q':int(p[0]),'sub':p[1],'type':p[2] if len(p)>2 else '','tags':set(p[2:]),'limbs':[],'S':None,'F':''};qs[cur['q']]=cur
         elif line.startswith('S:'):cur['S']=line[2:].strip().replace('\\n','\n')
         elif line.startswith('F:'):cur['F']=line[2:].strip()
         elif line.startswith('L:'):
@@ -56,7 +56,7 @@ def build(ym):
             if not stmt: errs.append(f'Q{qn}-{l["n"]}: 肢文なし');continue
             if not l['e']: errs.append(f'Q{qn}-{l["n"]}: 解説なし')
             out.append({'id':f'{y}{r:02d}-k{qn:02d}-{l["n"]}','year':y,'round':r,'q':qn,'limb':l['n'],'cat':A['sub'][0],'sub':A['sub'],
-                'stem':A['S'] or stem_of(E),'stmt':stmt,'answer':l['a'],'expl':l['e'],'law':l['law'],'kind':kind,**({'fig':A['F']} if A['F'] else {})})
+                'stem':A['S'] or stem_of(E),'stmt':stmt,'answer':l['a'],'expl':l['e'],'law':l['law'],'kind':kind,'calc':kind=='calc' or 'calc' in A['tags'],**({'fig':A['F']} if A['F'] else {})})
     return out,errs
 if __name__=='__main__':
     allrec=[];bad=False;only=sys.argv[1:]

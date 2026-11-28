@@ -174,6 +174,7 @@ const ROUND_MONTH={1:"5月",2:"9月",3:"1月"};
 const RATE_OPTS=[["","指定なし"],["0","0〜25%"],["25","25〜50%"],["50","50〜75%"],["75","75〜100%"]];
 const LAST_OPTS=[["","指定なし"],["ok","前回正解"],["ng","前回不正解"]];
 const FLAG_OPTS=[["","指定なし"],["on","フラグあり"],["off","フラグなし"]];
+const TYPE_OPTS=[["","指定なし"],["text","計算問題以外"],["calc","計算問題"]];
 const HIST_MAX=10;
 
 /* ---------- 小道具 ---------- */
@@ -273,7 +274,7 @@ function statOf(id){const a=Hist.get(id);const n=a.length,ok=a.reduce((s,x)=>s+x
 function rateBucket(r){if(r==null)return null;return r<25?"0":r<50?"25":r<75?"50":"75";}
 
 /* ---------- 状態 ---------- */
-const F=Object.assign({exams:[],rate:"",last:"",flag:"",subs:[],count:"20"},lsGet("fp1.filter2",{}));
+const F=Object.assign({exams:[],rate:"",last:"",flag:"",type:"",subs:[],count:"20"},lsGet("fp1.filter2",{}));
 const saveF=()=>lsSet("fp1.filter2",F);
 let quiz=null;let openCats=lsGet("fp1.open",{});let pendingReset=false;let pendingDiscard=false;
 /* 出題状態はこの端末のブラウザにだけ保存し、「続きから出題する」に使う */
@@ -313,6 +314,7 @@ function filtered(){
     if(ex.size&&!ex.has(examKey(it)))return false;
     if(sb.size&&!sb.has(it.sub))return false;
     if(F.flag&&Hist.flagged(it.id)!==(F.flag==="on"))return false;
+    if(F.type&&!!it.calc!==(F.type==="calc"))return false;
     if(F.rate||F.last){const s=statOf(it.id);
       if(F.rate&&rateBucket(s.rate)!==F.rate)return false;
       if(F.last&&s.last!==F.last)return false;}
@@ -348,6 +350,9 @@ function viewDrill(){
     h("div",{class:"row",style:"align-items:flex-start;flex-direction:column;gap:6px"},h("span",{class:"label",text:"直近10回の正答率"}),radio("rate",RATE_OPTS)),
     h("div",{class:"row",style:"align-items:flex-start;flex-direction:column;gap:6px"},h("span",{class:"label",text:"最後に解いたとき"}),radio("last",LAST_OPTS)),
     h("p",{class:"hint",text:"正答率は直近10回までの解答から計算します（25%ちょうどは「25〜50%」、100%は「75〜100%」に入ります）。どちらかを指定すると、まだ解いていない肢は対象外になります。"}));
+  const nCalc=ITEMS.filter(it=>it.calc).length;
+  const pT=h("div",{class:"panel"},h("div",{class:"panel-head"},h("h2",{text:"問題の種類"}),h("span",{class:"sel num",text:`計算問題 ${nCalc}肢・計算問題以外 ${ITEMS.length-nCalc}肢`})),radio("type",TYPE_OPTS),
+    h("p",{class:"hint",text:"計算問題は、金額・利回りなどの計算結果が正しいかを答える肢です。"}));
   const nFlag=ITEMS.filter(it=>Hist.flagged(it.id)).length;
   const pF=h("div",{class:"panel"},h("div",{class:"panel-head"},h("h2",{text:"フラグ"}),h("span",{class:"sel num",text:`フラグ付き ${nFlag}肢`})),radio("flag",FLAG_OPTS),
     h("p",{class:"hint",text:"初めはすべての肢にフラグが付いています。出題中の画面で、覚えた肢のフラグを外すなどして使ってください。"}));
@@ -359,7 +364,7 @@ function viewDrill(){
       startQuiz(shuffle(list).slice(0,n).map(x=>x.id));}}),
     h("span",{class:"avail",text:`条件に合う肢 ${list.length} / ${ITEMS.length}`}),
     loadSession()?h("span",{class:"hint",style:"width:100%",text:"新しく解き始めると、中断中の出題は破棄されます。"}):null);
-  s.append(...[resumePanel(),homeBanner(),p1,p2,p3,pF,p4,bar].filter(Boolean));return s;}
+  s.append(...[resumePanel(),homeBanner(),p1,p2,pT,p3,pF,p4,bar].filter(Boolean));return s;}
 function resumePanel(){
   const ss=loadSession();if(!ss)return null;
   const okN=ss.results.filter(r=>r.ok).length;
