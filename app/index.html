@@ -101,8 +101,10 @@ section.view{display:flex;flex-direction:column;gap:18px}
 .lawnote{border:1px solid var(--warn);background:var(--warn-soft);border-radius:8px;padding:10px 12px;font-size:.86rem;white-space:pre-wrap;overflow-wrap:anywhere}
 .lawnote b{color:var(--warn)}
 .hist{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
-.hist i{width:14px;height:14px;border-radius:50%;display:inline-block}
-.hist i.o{background:var(--ok)} .hist i.x{background:var(--ng)} .hist i.e{border:1.5px dashed var(--line)}
+.hist i{width:14px;height:14px;border-radius:50%;display:inline-block;box-sizing:border-box;border:2px solid var(--ink)}
+.hist i.o{background:transparent} .hist i.x{background:var(--ink)}
+.resume{flex-direction:row;align-items:center;gap:10px;flex-wrap:wrap;border-color:var(--accent);background:var(--accent-soft)}
+.resume .msg{flex:1;min-width:13em;font-size:.9rem}
 .kbd{font-family:var(--f-mono);font-size:.72rem;color:var(--muted)}
 .flagbtn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--sheet);border-radius:99px;padding:4px 12px;cursor:pointer;font-size:.8rem;font-weight:700;color:var(--muted)}
 .flagbtn svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2}
@@ -240,7 +242,18 @@ function rateBucket(r){if(r==null)return null;return r<25?"0":r<50?"25":r<75?"50
 /* ---------- 状態 ---------- */
 const F=Object.assign({exams:[],rate:"",last:"",flag:"",subs:[],count:"20"},lsGet("fp1.filter2",{}));
 const saveF=()=>lsSet("fp1.filter2",F);
-let quiz=null;let openCats=lsGet("fp1.open",{});let pendingReset=false;
+let quiz=null;let openCats=lsGet("fp1.open",{});let pendingReset=false;let pendingDiscard=false;
+/* 出題状態はこの端末のブラウザにだけ保存し、「続きから出題する」に使う */
+const SKEY="fp1.session";
+function saveSession(){if(!quiz||quiz.done)return;lsSet(SKEY,{list:quiz.list,i:quiz.i,picked:quiz.picked,results:quiz.results,savedAt:Date.now()});}
+function clearSession(){try{localStorage.removeItem(SKEY);}catch{}}
+function loadSession(){
+  const s=lsGet(SKEY,null);
+  if(!s||!Array.isArray(s.list)||!Array.isArray(s.results)||typeof s.i!=="number")return null;
+  let i=s.i;if(s.picked!=null)i++;           // 解答直後に閉じた場合は次の肢から
+  if(i>=s.list.length||!s.list.slice(i).some(id=>BYID.has(id)))return null;
+  return{list:s.list,i,picked:null,results:s.results.filter(r=>r&&BYID.has(r.id)),savedAt:s.savedAt};}
+function startQuiz(ids){quiz={list:ids,i:0,picked:null,results:[]};pendingDiscard=false;saveSession();render();window.scrollTo(0,0);}
 
 /* ---------- ルーティング ---------- */
 const VIEWS=["drill","stats","about"];
@@ -310,9 +323,22 @@ function viewDrill(){
   const list=filtered();const n=F.count==="all"?list.length:Math.min(list.length,+F.count);
   const bar=h("div",{class:"start-bar"},
     h("button",{class:"btn primary",disabled:!n,text:n?`${n}肢を解く`:"条件に合う肢がありません",onclick:()=>{
-      quiz={list:shuffle(list).slice(0,n).map(x=>x.id),i:0,picked:null,results:[]};render();window.scrollTo(0,0);}}),
-    h("span",{class:"avail",text:`条件に合う肢 ${list.length} / ${ITEMS.length}`}));
-  s.append(...[homeBanner(),p1,p2,p3,pF,p4,bar].filter(Boolean));return s;}
+      startQuiz(shuffle(list).slice(0,n).map(x=>x.id));}}),
+    h("span",{class:"avail",text:`条件に合う肢 ${list.length} / ${ITEMS.length}`}),
+    loadSession()?h("span",{class:"hint",style:"width:100%",text:"新しく解き始めると、中断中の出題は破棄されます。"}):null);
+  s.append(...[resumePanel(),homeBanner(),p1,p2,p3,pF,p4,bar].filter(Boolean));return s;}
+function resumePanel(){
+  const ss=loadSession();if(!ss)return null;
+  const okN=ss.results.filter(r=>r.ok).length;
+  let when="";try{const d=new Date(ss.savedAt);when=`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")} に中断・`;}catch{}
+  const p=h("div",{class:"panel resume"},
+    h("span",{class:"msg"},h("b",{text:"中断中の出題があります　"}),h("span",{class:"num",text:`${when}${ss.i+1}／${ss.list.length}問目から（正解 ${okN} / ${ss.results.length}問）`})));
+  if(pendingDiscard)p.append(h("span",{style:"font-size:.85rem",text:"中断中の出題を破棄しますか？"}),
+    h("button",{class:"btn small danger",text:"破棄する",onclick:()=>{clearSession();pendingDiscard=false;toast("中断中の出題を破棄しました");render();}}),
+    h("button",{class:"btn small",text:"やめる",onclick:()=>{pendingDiscard=false;render();}}));
+  else p.append(h("button",{class:"btn primary",text:"続きから出題する",onclick:()=>{quiz=ss;saveSession();render();window.scrollTo(0,0);}}),
+    h("button",{class:"btn small",text:"破棄する",onclick:()=>{pendingDiscard=true;render();}}));
+  return p;}
 const FLAG_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>';
 function flagBtn(id,compact){
   const on=Hist.flagged(id);
@@ -322,8 +348,9 @@ function flagBtn(id,compact){
   b.innerHTML=FLAG_SVG;if(!compact)b.append(on?"フラグ付き":"フラグ");return b;}
 
 /* ---------- 解答画面 ---------- */
-function histDots(arr){const d=h("div",{class:"hist","aria-label":"直近の解答履歴"});
-  for(let i=0;i<HIST_MAX;i++){const x=arr[i];d.append(h("i",{class:x?(x[0]?"o":"x"):"e"}));}return d;}
+function histDots(arr){  // 解いた回だけを古い順に。○＝正解、●＝誤答
+  const d=h("div",{class:"hist",role:"img","aria-label":"直近の解答履歴（古い順）："+arr.map(x=>x[0]?"正解":"誤答").join("、")});
+  for(const x of arr)d.append(h("i",{class:x[0]?"o":"x",title:x[0]?"正解":"誤答"}));return d;}
 function viewQuiz(){
   const s=h("section",{class:"view"});
   if(quiz.done)return viewResult(s);
@@ -337,7 +364,7 @@ function viewQuiz(){
   s.append(h("div",{class:"q-head"},
     h("span",{class:"num",text:`${quiz.i+1} / ${quiz.list.length}`}),
     h("div",{class:"progress"},h("i",{style:`width:${quiz.i/quiz.list.length*100}%`})),
-    h("button",{class:"btn small",text:"中断する",onclick:()=>{if(quiz.results.length)quiz.done=true;else quiz=null;render();}})));
+    h("button",{class:"btn small",text:"中断する",onclick:()=>{saveSession();if(quiz.results.length){quiz.done=true;quiz.paused=true;}else quiz=null;render();}})));
   const p=h("div",{class:"panel"});
   p.append(h("div",{class:"row"},h("span",{class:"tag",text:`${it.cat} ${CATNAME[it.cat]||""}`}),h("span",{class:"hint",text:SUBNAME[it.sub]||""}),
     h("span",{class:"qid",style:"margin-left:auto",text:it.id}),flagBtn(it.id,true)));
@@ -354,16 +381,16 @@ function viewQuiz(){
     if(it.law)p.append(h("div",{class:"lawnote"},h("b",{text:"法改正等の注意　"}),it.law));
     if(it.expl)p.append(h("p",{class:"explain",text:it.expl}));
     const st=statOf(it.id);
-    p.append(h("div",{class:"row"},h("span",{class:"label",text:"直近の履歴"}),histDots(st.arr),h("span",{class:"hint num",text:`${st.ok}/${st.n}`})));
+    p.append(h("div",{class:"row"},h("span",{class:"label",text:"直近の履歴"}),histDots(st.arr),h("span",{class:"hint num",text:`${st.ok}/${st.n}`}),h("span",{class:"hint",text:"○正解 ●誤答（古い順）"})));
     p.append(h("div",{class:"row"},h("button",{class:"btn primary",text:quiz.i+1<quiz.list.length?"次の肢へ":"結果を見る",onclick:next}),h("span",{class:"kbd",text:"Enter で次へ"})));
   }else p.append(h("span",{class:"kbd",text:"キーボード: O または 1 で○、X または 2 で×、F でフラグ"}));
   s.append(p);return s;}
 async function answer(v){
   if(quiz.picked!=null)return;const it=BYID.get(quiz.list[quiz.i]);const ok=v===it.answer;
-  quiz.picked=v;quiz.results.push({id:it.id,ok});
+  quiz.picked=v;quiz.results.push({id:it.id,ok});saveSession();
   try{await Hist.record(it.id,ok);}catch(e){toast("履歴の保存に失敗しました（"+(e?.code||"error")+"）");}
   render();}
-function next(){quiz.i++;quiz.picked=null;if(quiz.i>=quiz.list.length)quiz.done=true;render();window.scrollTo(0,0);}
+function next(){quiz.i++;quiz.picked=null;if(quiz.i>=quiz.list.length){quiz.done=true;clearSession();}else saveSession();render();window.scrollTo(0,0);}
 document.addEventListener("keydown",e=>{
   if(!quiz||quiz.done||current()!=="drill")return;
   if(e.metaKey||e.ctrlKey||e.altKey)return;
@@ -373,7 +400,8 @@ document.addEventListener("keydown",e=>{
   else if(e.key==="Enter"){e.preventDefault();next();}});
 function viewResult(s){
   const r=quiz.results,okN=r.filter(x=>x.ok).length;
-  const p=h("div",{class:"panel"},h("h2",{text:"結果"}),
+  const p=h("div",{class:"panel"},h("h2",{text:quiz.paused?"中断時点の結果":"結果"}),
+    quiz.paused?h("p",{class:"hint",text:"出題は中断中です。出題設定の画面の「続きから出題する」で、残りの肢を解けます（この端末のブラウザに記録しています）。"}):null,
     h("div",{class:"big"},h("div",null,h("b",{text:`${okN}/${r.length}`}),h("span",{text:"正解数"})),
       h("div",null,h("b",{text:(pct(okN,r.length)??0)+"%"}),h("span",{text:"正答率"}))));
   const wrong=r.filter(x=>!x.ok).map(x=>BYID.get(x.id)).filter(Boolean);
@@ -381,7 +409,7 @@ function viewResult(s){
     p.append(h("div",{class:"qlist"},wrong.map(it=>h("div",{class:"qitem"},h("div",{class:"t"},h("span",{class:"qid",text:it.id+"　"}),it.stmt),
       h("div",{class:"row",style:"gap:6px"},h("span",{class:"hint",text:"正解 "+(it.answer?"○":"×")}),flagBtn(it.id,true))))));}
   p.append(h("div",{class:"row"},
-    wrong.length?h("button",{class:"btn primary",text:`間違えた${wrong.length}肢をもう一度`,onclick:()=>{quiz={list:shuffle(wrong.map(x=>x.id)),i:0,picked:null,results:[]};render();}}):null,
+    wrong.length&&!quiz.paused?h("button",{class:"btn primary",text:`間違えた${wrong.length}肢をもう一度`,onclick:()=>startQuiz(shuffle(wrong.map(x=>x.id)))}):null,
     h("button",{class:"btn",text:"出題設定に戻る",onclick:()=>{quiz=null;render();}})));
   s.append(p);return s;}
 
