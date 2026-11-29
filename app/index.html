@@ -119,6 +119,7 @@ section.view{display:flex;flex-direction:column;gap:18px}
 .score b{font-size:1.35rem;font-weight:500;line-height:1}
 .score .label{margin-right:auto}
 .explain{line-height:1.85}
+.explain strong,.lawnote strong{font-weight:700;color:var(--ink);background:linear-gradient(transparent 62%,var(--bubble-soft) 62%)}
 
 /* 成績 */
 .table-wrap{overflow-x:auto}
@@ -383,6 +384,9 @@ function flagBtn(id,compact){
   const b=h("button",{class:"flagbtn"+(compact?" icon":""),"aria-pressed":String(on),"aria-label":on?"フラグを外す":"フラグを付ける",title:on?"フラグを外す":"フラグを付ける",onclick:()=>{Hist.toggleFlag(id);render();}});
   b.innerHTML=FLAG_SVG;if(!compact)b.append(on?"フラグ付き":"フラグ");return b;}
 
+/* 解説の **語句** を太字にする（HTMLとしては解釈せず、文字列のまま組み立てる） */
+function rich(str){const out=[];const parts=String(str).split(/\*\*(.+?)\*\*/s);
+  parts.forEach((t,i)=>{if(!t)return;out.push(i%2?h("strong",{text:t}):document.createTextNode(t));});return out;}
 /* ---------- 解答画面 ---------- */
 function histDots(arr){  // 解いた回だけを古い順に。○＝正解、●＝誤答
   const d=h("div",{class:"hist",role:"img","aria-label":"直近の解答履歴（古い順）："+arr.map(x=>x[0]?"正解":"誤答").join("、")});
@@ -415,8 +419,8 @@ function viewQuiz(){
   p.append(ox);
   if(picked!=null){const ok=picked===it.answer;
     p.append(h("div",{class:"verdict "+(ok?"ok":"ng"),text:(ok?"正解":"不正解")+`　この肢は ${it.answer?"○（適切）":"×（不適切）"}`}));
-    if(it.law)p.append(h("div",{class:"lawnote"},h("b",{text:"法改正等の注意　"}),it.law));
-    if(it.expl)p.append(h("p",{class:"explain",text:it.expl}));
+    if(it.law)p.append(h("div",{class:"lawnote"},h("b",{text:"法改正等の注意　"}),...rich(it.law)));
+    if(it.expl)p.append(h("p",{class:"explain"},...rich(it.expl)));
     const st=statOf(it.id);
     p.append(h("div",{class:"row"},h("span",{class:"label",text:"直近の履歴"}),histDots(st.arr),h("span",{class:"hint num",text:`${st.ok}/${st.n}`})));
     p.append(h("div",{class:"row"},h("button",{class:"btn primary",text:quiz.i+1<quiz.list.length?"次の肢へ":"結果を見る",onclick:next}),h("span",{class:"kbd",text:"Enter で次へ"})));

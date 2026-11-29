@@ -55,6 +55,8 @@ def build(ym):
             stmt=l.get('stmt') or (src[l['n']-1] if l['n']<=len(src) else None)
             if not stmt: errs.append(f'Q{qn}-{l["n"]}: 肢文なし');continue
             if not l['e']: errs.append(f'Q{qn}-{l["n"]}: 解説なし')
+            for nm,tx in (('解説',l['e']),('注記',l['law'])):
+                if tx.count('**')%2: errs.append(f'Q{qn}-{l["n"]}: {nm}の ** が閉じていない')
             out.append({'id':f'{y}{r:02d}-k{qn:02d}-{l["n"]}','year':y,'round':r,'q':qn,'limb':l['n'],'cat':A['sub'][0],'sub':A['sub'],
                 'stem':A['S'] or stem_of(E),'stmt':stmt,'answer':l['a'],'expl':l['e'],'law':l['law'],'kind':kind,'calc':kind=='calc' or 'calc' in A['tags'],**({'fig':A['F']} if A['F'] else {})})
     return out,errs
