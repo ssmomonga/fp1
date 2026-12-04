@@ -9,6 +9,11 @@ FP技能検定1級 学科・基礎編の過去問を一肢一答（○×）で�
   - 更新時は `app/index.html` を Artifact の同じURL（`url` 指定）へ publish する。データを変えたときは `files` に `{"questions.json": "<リポジトリ>/app/questions.json"}` を渡す（図を追加・変更したときは `"figs/<id>.png"` も渡す。渡さなかったファイルは前の版のまま残る）
   - スマホ（Android・ホーム画面追加）で利用でき、端末間の同期も確認済み
   - 最新の公開: Version 17（2026-11-30、パス機能を追加）
+- PWA版（GitHub Pages）: https://ssmomonga.github.io/fp1/ （2026-12-04 追加。`.github/workflows/pages.yml` が main の `app/` の変更を自動公開。Pages の有効化〔Source: GitHub Actions〕と Firebase の設定はユーザー作業＝ `firebase/SETUP.md`。GitHub Pages の設定 API はこのセッションのプロキシで不可）
+  - 同じ `app/index.html` を使う。iframe 内かつ claude 実行環境ありなら claude.ai 版、最上位で開かれたら PWA 版（`IS_PWA`）
+  - PWA 版の同期: Firebase（Google ログイン＋Firestore）。`app/firebase-config.js` の `window.FP1_FIREBASE` が null の間は端末内保存。保存先は `users/<uid>/fp1/` に claude.ai 版と同じ形（`h-<年度回>`・`flags`、書き込みは merge）。ルールは `firebase/firestore.rules`
+  - PWA 版の部品: `manifest.webmanifest`、`sw.js`（同一サイトはネットワーク優先・失敗時キャッシュ。questions.json を変えたら CACHE 名を上げてもよい）、`icons/`
+  - claude.ai 版と PWA 版の保存先は別。移行は「成績」タブの書き出し（JSON）→取り込み（時刻で重複除去して直近10回、フラグは上書き）
 - リポジトリ: https://github.com/ssmomonga/fp1（公開設定。問題文の著作権リスクは説明済みで、公開はユーザー判断）
 
 ## 構成
@@ -118,8 +123,8 @@ FP技能検定1級 学科・基礎編の過去問を一肢一答（○×）で�
 - 質問・承認待ち・完了報告はスマホ通知（PushNotification）を出す
 - 継続作業では PROGRESS.md を更新する
 
-## 検討して見送ったこと
-- PWA化（2026-12-02）: Artifact では manifest／サービスワーカーを持てないため不可。GitHub Pages に置けば可能だが、同期（claude.ai の db）が使えなくなるため、ユーザー判断で見送り。ホーム画面のショートカットで利用する。再検討時の案: 端末内のみ保存／Firebase で同期
+## 経緯メモ
+- PWA化: 2026-12-02 に一度見送り → 2026-12-04 にユーザー判断で実施（GitHub Pages ＋ Firebase 同期、claude.ai 版も継続）
 
 ## 今後の運用
 - 新しい試験回は PDF を受け取り、`tools/txt/` にテキスト化 → `python3 ans.py` → `tools/au/<YYYYMM>.txt` を作成 → build.py で照合 → 公開

@@ -212,10 +212,17 @@ const PKEY="fp1.pending";
 const Hist={mode:"none",docs:{},flags:{},flagDoc:false,exists:new Set(),col:null,loaded:false,
   pending:{h:{},f:{}},flushing:false,
   async init(){
+    this.readyP=new Promise(r=>this._ready=r);   // サーバーの履歴を読み終えたら解決
     let db=null,uid=null;
     try{if(window.claude?.use){db=await claude.use("db");const user=await claude.use("user");uid=user?await user.id():null;}}catch{}
-    if(db&&uid){
-      this.mode="db";this.col=db.collection("data/users/"+uid);
+    let col=null,label="履歴はあなた専用の領域に保存";
+    if(db&&uid)col=db.collection("data/users/"+uid);
+    else if(IS_PWA&&window.FP1_FIREBASE){
+      const fb=await FB.start(window.FP1_FIREBASE);
+      if(fb&&fb.user){col=fb.col;label="履歴を同期中（"+(fb.user.email||"Googleアカウント")+"）";}
+    }
+    if(col){
+      this.mode="db";this.col=col;
       const pd=lsGet(PKEY,null);if(pd&&typeof pd==="object")this.pending={h:pd.h||{},f:pd.f||{}};
       let first=true;
       const timer=setTimeout(()=>{if(!this.loaded){setNote("履歴の保存先に接続できません");}},10000);
@@ -225,13 +232,27 @@ const Hist={mode:"none",docs:{},flags:{},flagDoc:false,exists:new Set(),col:null
         for(const s of snap.docs){if(s.id.startsWith("h-")){d[s.id.slice(2)]=s.data()?.h||{};ex.add(s.id.slice(2));}else if(s.id==="flags"){fl=s.data()?.f||{};hasFl=true;}}
         for(const[ek,m]of Object.entries(this.pending.h))d[ek]={...(d[ek]||{}),...m};   // 未送信の変更を上に重ねる
         this.docs=d;this.flags={...fl,...this.pending.f};this.flagDoc=hasFl;this.exists=ex;
-        this.loaded=true;setNote("履歴はあなた専用の領域に保存");
-        if(first&&!snap.metadata.fromCache){first=false;if(this.hasPending())this.flush();}  // 前回送れなかった分
+        this.loaded=true;setNote(label);
+        if(first&&!snap.metadata.fromCache){first=false;this._ready();if(this.hasPending())this.flush();}  // 前回送れなかった分
         if(!quiz||quiz.done)render();
-      },e=>{clearTimeout(timer);this.loaded=true;setNote("履歴の保存先エラー（"+e.code+"）");render();});
-    }else{this.mode="local";this.docs=lsGet("fp1.hist",{});this.flags=lsGet("fp1.flags",{});this.loaded=true;setNote("履歴はこのブラウザにのみ保存");render();}
+      },e=>{clearTimeout(timer);this.loaded=true;this._ready();setNote("履歴の保存先エラー（"+e.code+"）");render();});
+    }else{this.mode="local";this.docs=lsGet("fp1.hist",{});this.flags=lsGet("fp1.flags",{});this.loaded=true;
+      setNote(IS_PWA&&window.FP1_FIREBASE?"ログインしていません（この端末にのみ保存）":"履歴はこのブラウザにのみ保存");this._ready();render();}
   },
   get(id){return this.docs[id.slice(0,6)]?.[id]||[];},
+  exportData(){return{app:"fp1",v:1,exportedAt:new Date().toISOString(),h:this.docs,f:this.flags};},
+  async importData(o){   // 同じ肢の履歴は時刻で重複を除いて合わせ、直近10回を残す。フラグは取り込む側の値で上書き
+    if(!o||o.app!=="fp1"||typeof o.h!=="object")throw new Error("形式が違います");
+    let n=0;
+    for(const[ek,m]of Object.entries(o.h||{})){if(!/^\d{6}$/.test(ek)||typeof m!=="object")continue;
+      for(const[id,arr]of Object.entries(m)){if(!Array.isArray(arr)||!BYID.has(id))continue;
+        const seen=new Set(),all=[...this.get(id),...arr].filter(x=>Array.isArray(x)&&(x[0]===0||x[0]===1)&&typeof x[1]==="number")
+          .sort((a,b)=>a[1]-b[1]).filter(x=>{const k=x[0]+":"+x[1];if(seen.has(k))return false;seen.add(k);return true;}).slice(-HIST_MAX);
+        this.docs[ek]={...(this.docs[ek]||{}),[id]:all};
+        if(this.mode==="db")(this.pending.h[ek]=this.pending.h[ek]||{})[id]=all;n++;}}
+    for(const[id,v]of Object.entries(o.f||{})){if(!BYID.has(id)||(v!==0&&v!==1))continue;this.flags={...this.flags,[id]:v};if(this.mode==="db")this.pending.f[id]=v;}
+    if(this.mode==="db"){this.savePending();await this.flush();}else{lsSet("fp1.hist",this.docs);lsSet("fp1.flags",this.flags);}
+    return n;},
   hasPending(){return Object.keys(this.pending.h).length>0||Object.keys(this.pending.f).length>0;},
   savePending(){lsSet(PKEY,this.pending);},
   record(id,ok){   // 通信しない
@@ -273,6 +294,64 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 function statOf(id){const a=Hist.get(id);const n=a.length,ok=a.reduce((s,x)=>s+x[0],0);
   return{n,ok,rate:n?ok/n*100:null,last:n?(a[n-1][0]?"ok":"ng"):null,arr:a};}
 function rateBucket(r){if(r==null)return null;return r<25?"0":r<50?"25":r<75?"50":"75";}
+
+/* ---------- PWA 版（GitHub Pages で公開）用 ---------- */
+// claude.ai の中では iframe に埋め込まれるので、最上位で開かれ claude 実行環境がないときだけ PWA 版として動く
+const IS_PWA=(()=>{try{return window.self===window.top&&!window.claude;}catch{return false;}})();
+const PWA_URL="https://ssmomonga.github.io/fp1/";
+const IS_STANDALONE=(()=>{try{return matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;}catch{return false;}})();
+let installPrompt=null;
+function loadScript(src){return new Promise((ok,ng)=>{const e=document.createElement("script");e.src=src;e.onload=ok;e.onerror=()=>ng(new Error("読み込み失敗: "+src));document.head.append(e);});}
+const FB={user:null,auth:null,
+  async start(cfg){   // Firebase（Google ログイン＋Firestore）。users/<uid>/fp1/ 配下に claude.ai 版と同じ形で保存
+    try{
+      const V="https://www.gstatic.com/firebasejs/10.12.2/";
+      await loadScript(V+"firebase-app-compat.js");
+      await Promise.all([loadScript(V+"firebase-auth-compat.js"),loadScript(V+"firebase-firestore-compat.js")]);
+      if(!firebase.apps.length)firebase.initializeApp(cfg);
+      this.auth=firebase.auth();const fs=firebase.firestore();
+      try{await fs.enablePersistence({synchronizeTabs:true});}catch{}   // オフラインでも読み書きでき、つながったときに送られる
+      try{await this.auth.getRedirectResult();}catch{}
+      const user=await new Promise(res=>{const off=this.auth.onAuthStateChanged(u=>{off();res(u);});});
+      this.user=user;if(!user)return{user:null};
+      const c=fs.collection("users/"+user.uid+"/fp1");
+      const col={doc:id=>{const r=c.doc(id);return{set:d=>r.set(d,{merge:true}),update:d=>r.set(d,{merge:true}),delete:()=>r.delete()};},
+        onSnapshot:(next,err)=>c.onSnapshot(next,err)};
+      return{user,col};
+    }catch(e){console.warn(e);setNote("同期を開始できませんでした（この端末にのみ保存）");return null;}},
+  async signIn(){
+    const p=new firebase.auth.GoogleAuthProvider();
+    try{await this.auth.signInWithPopup(p);location.reload();}
+    catch(e){if(/popup/.test(e?.code||""))await this.auth.signInWithRedirect(p);else toast("ログインできませんでした（"+(e?.code||"error")+"）");}},
+  async signOut(){await Hist.flush();await this.auth.signOut();location.reload();}
+};
+function setupPWA(){
+  if(!IS_PWA)return;
+  const add=(tag,attrs)=>{const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs))e.setAttribute(k,v);document.head.append(e);};
+  add("link",{rel:"manifest",href:"manifest.webmanifest"});
+  add("link",{rel:"apple-touch-icon",href:"icons/apple-touch-icon.png"});
+  add("meta",{name:"theme-color",content:"#2f4fa8"});
+  if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(e=>console.warn(e));
+  window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installPrompt=e;render();});
+  window.addEventListener("appinstalled",()=>{installPrompt=null;toast("インストールしました");render();});
+}
+async function boot(){
+  setupPWA();
+  if(IS_PWA){try{await loadScript("firebase-config.js");}catch{}}
+  // 未ログインのまま端末に記録した履歴は、ログイン後に一度だけ同期側へ取り込む
+  await Hist.init();
+  if(IS_PWA&&FB.user&&Hist.mode==="db"){
+    const ok=await Promise.race([Hist.readyP.then(()=>true),new Promise(r=>setTimeout(()=>r(false),15000))]);
+    if(!ok)return;   // サーバーの履歴を読めないうちは取り込まない（上書きを防ぐ）
+    const lh=lsGet("fp1.hist",null),lf=lsGet("fp1.flags",null);
+    if((lh&&Object.keys(lh).length)||(lf&&Object.keys(lf).length)){
+      try{const n=await Hist.importData({app:"fp1",h:lh||{},f:lf||{}});try{localStorage.removeItem("fp1.hist");localStorage.removeItem("fp1.flags");}catch{}
+        if(n)toast(`この端末の履歴（${n}肢分）を同期しました`);render();}catch(e){console.warn(e);}}}
+}
+function accountPanel(){   // PWA 版で同期が設定済みかつ未ログインのとき、出題画面の上に出す
+  if(!IS_PWA||!window.FP1_FIREBASE||FB.user||!FB.auth)return null;
+  return h("div",{class:"panel resume"},h("span",{class:"msg",text:"Google アカウントでログインすると、スマホとパソコンで解答履歴とフラグを同期できます。"}),
+    h("button",{class:"btn primary",text:"Google でログイン",onclick:()=>FB.signIn()}));}
 
 /* ---------- 状態 ---------- */
 const F=Object.assign({exams:[],rate:"",last:"",flag:"",type:"",subs:[],count:"20"},lsGet("fp1.filter2",{}));
@@ -365,7 +444,7 @@ function viewDrill(){
       startQuiz(shuffle(list).slice(0,n).map(x=>x.id));}}),
     h("span",{class:"avail",text:`条件に合う肢 ${list.length} / ${ITEMS.length}`}),
     loadSession()?h("span",{class:"hint",style:"width:100%",text:"新しく解き始めると、中断中の出題は破棄されます。"}):null);
-  s.append(...[resumePanel(),homeBanner(),p1,p2,pT,p3,pF,p4,bar].filter(Boolean));return s;}
+  s.append(...[accountPanel(),resumePanel(),homeBanner(),p1,p2,pT,p3,pF,p4,bar].filter(Boolean));return s;}
 function resumePanel(){
   const ss=loadSession();if(!ss)return null;
   const okN=ss.results.filter(r=>r.ok).length;
@@ -491,7 +570,21 @@ function viewStats(){
     h("button",{class:"btn danger small",text:"消去する",onclick:async()=>{pendingReset=false;try{await Hist.clearAll();toast("履歴を消去しました");}catch(e){toast("消去できませんでした（"+(e?.code||"error")+"）");}render();}}),
     h("button",{class:"btn small",text:"やめる",onclick:()=>{pendingReset=false;render();}})));
   else reset.append(h("div",null,h("button",{class:"btn danger small",text:"解答履歴をリセット",onclick:()=>{pendingReset=true;render();}})));
-  s.append(reset);return s;}
+  s.append(reset,transferPanel());return s;}
+function transferPanel(){
+  const p=h("div",{class:"panel"},h("h2",{text:"履歴とフラグの書き出し・取り込み"}),
+    h("p",{class:"hint",text:IS_PWA?"claude.ai 版で書き出した内容をここに貼り付けて「取り込む」と、履歴とフラグをこのアプリ版へ移せます。":"「書き出す」で表示される内容をコピーし、アプリ版（PWA）の「成績」タブで取り込むと、履歴とフラグを移せます。"}));
+  const out=h("textarea",{id:"exportText",rows:"4",readonly:true,hidden:true,"aria-label":"書き出した内容"});
+  const inp=h("textarea",{id:"importText",rows:"4",placeholder:"書き出した内容を貼り付け"});
+  p.append(h("div",{class:"row"},
+    h("button",{class:"btn",text:"書き出す",onclick:()=>{out.value=JSON.stringify(Hist.exportData());out.hidden=false;out.select();
+      try{navigator.clipboard.writeText(out.value).then(()=>toast("コピーしました"),()=>toast("選択した内容をコピーしてください"));}catch{toast("選択した内容をコピーしてください");}}})),out,
+    h("label",{for:"importText",class:"label",text:"取り込む内容"}),inp,
+    h("div",{class:"row"},h("button",{class:"btn primary",text:"取り込む",onclick:async()=>{
+      try{const n=await Hist.importData(JSON.parse(inp.value));inp.value="";toast(`${n}肢分の履歴を取り込みました`);render();}
+      catch(e){toast("取り込めませんでした（"+(e.message||"形式が違います")+"）");}}}),
+      h("span",{class:"hint",text:"同じ肢の履歴は合わせて直近10回を残し、フラグは取り込む内容で上書きします。"})));
+  return p;}
 
 /* ---------- この問題集について ---------- */
 const APP_URL="https://claude.ai/artifact/Dc9MYw4eALmYGxKEGnAjtE";
@@ -517,15 +610,33 @@ function homePanel(){
     h("p",{class:"hint",text:"アイコンの絵柄は claude.ai のものになります。開くとブラウザのタブとして表示されます。"}));}
 function homeBanner(){
   let hidden=false;try{hidden=localStorage.getItem("fp1.homeBanner")==="0";}catch{}
+  if(IS_PWA){
+    if(IS_STANDALONE||!installPrompt)return null;
+    return h("div",{class:"panel resume"},h("span",{class:"msg",text:"このアプリは端末にインストールできます（オフラインでも使えます）。"}),
+      h("button",{class:"btn primary",text:"アプリとしてインストール",onclick:async()=>{const p=installPrompt;installPrompt=null;p.prompt();try{await p.userChoice;}catch{}render();}}));}
   if(!IS_ANDROID||hidden)return null;
   const b=h("div",{class:"panel",style:"flex-direction:row;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px"},
     h("span",{style:"flex:1;min-width:12em;font-size:.88rem",text:"ホーム画面に追加すると、アプリのようにすぐ開けます。"}),
     h("a",{class:"btn small primary",href:"#about",text:"追加のしかた"}),
     h("button",{class:"btn small",text:"閉じる",onclick:()=>{try{localStorage.setItem("fp1.homeBanner","0");}catch{}b.remove();}}));
   return b;}
+function pwaPanel(){
+  const p=h("div",{class:"panel"},h("h2",{text:"アプリ版（PWA）"}),
+    h("p",{class:"hint",text:"インストールして使えるアプリ版です。ホーム画面から専用の画面で開け、問題はオフラインでも解けます。解答履歴とフラグは、Google アカウントでログインすると端末間で同期できます（claude.ai 版の履歴とは別の保存先です。移すときは「成績」タブの書き出し・取り込みを使います）。"}),
+    h("div",{class:"row"},h("code",{class:"num",style:"font-size:.8rem;overflow-wrap:anywhere;user-select:all",text:PWA_URL})),
+    h("span",{class:"label",text:"Android（Chrome）でのインストール"}),
+    h("ol",{class:"hint",style:"margin:0;padding-left:1.4em;display:flex;flex-direction:column;gap:4px"},
+      h("li",{text:"Chrome で上の URL を開きます。"}),
+      h("li",{text:"画面上の「アプリとしてインストール」か、右上のメニュー（︙）の「アプリをインストール」（または「ホーム画面に追加」→「インストール」）を選びます。"})));
+  if(IS_PWA){
+    if(!window.FP1_FIREBASE)p.append(h("p",{class:"hint",text:"端末間の同期はまだ設定されていません。履歴はこの端末にだけ保存されます。"}));
+    else if(FB.user)p.append(h("div",{class:"row"},h("span",{class:"hint",text:"ログイン中: "+(FB.user.email||"Google アカウント")}),h("button",{class:"btn small",text:"ログアウト",onclick:()=>FB.signOut()})));
+    else if(FB.auth)p.append(h("div",{class:"row"},h("button",{class:"btn primary",text:"Google でログイン",onclick:()=>FB.signIn()})));
+  }
+  return p;}
 function viewAbout(){
   const s=h("section",{class:"view"});
-  s.append(homePanel());
+  if(IS_PWA)s.append(pwaPanel());else s.append(homePanel(),pwaPanel());
   const p=h("div",{class:"panel"},h("h2",{text:"問題番号の読み方"}),
     h("p",{class:"num",style:"font-size:1.2rem;margin:0",text:"202601-k01-1"}),
     h("p",{class:"hint",text:"2026年度・第1回（5月）・基礎編の問1・1肢目。第2回は9月、第3回は翌年1月の試験です。計算問題や組み合わせ問題は、一肢ずつ○×で答えられる形に作り直しています。"}));
@@ -538,5 +649,5 @@ function viewAbout(){
     ITEMS.length?null:h("p",{class:"hint",text:"まだ収録されていません。"}));
   s.append(p,p2,p3);return s;}
 
-render();loadItems();Hist.init();
+render();loadItems();boot();
 </script>

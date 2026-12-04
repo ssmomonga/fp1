@@ -3,6 +3,7 @@
 FP技能検定1級 学科試験・基礎編の過去問を、一肢一答（○×）で学習するWebアプリと、その問題データの作成ツール一式です。
 
 - アプリ本体（claude.ai 上で公開。本人のみ閲覧可）: https://claude.ai/artifact/Dc9MYw4eALmYGxKEGnAjtE
+- アプリ版（PWA、GitHub Pages）: https://ssmomonga.github.io/fp1/ （設定手順は `firebase/SETUP.md`）
 - 収録: 2024年5月〜2026年9月の8回分、計1,573肢
 
 ## 著作権について
