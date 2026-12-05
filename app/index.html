@@ -349,8 +349,11 @@ const FB={user:null,auth:null,
       const user=await new Promise(res=>{const off=this.auth.onAuthStateChanged(u=>{off();res(u);});});
       this.user=user;if(!user)return{user:null};
       const c=fs.collection("users/"+user.uid+"/fp1");
-      const col={doc:id=>{const r=c.doc(id);return{set:d=>r.set(d,{merge:true}),update:d=>r.set(d,{merge:true}),delete:()=>r.delete()};},
-        onSnapshot:(next,err)=>c.onSnapshot(next,err)};
+      // Firestore は「配列の中の配列」を保存できないため、履歴 [[正誤,時刻],…] は 時刻×2＋正誤 の数値の配列にして保存し、読むときに戻す
+      const enc=d=>{if(!d||typeof d.h!=="object")return d;const h={};for(const[id,a]of Object.entries(d.h))h[id]=Array.isArray(a)?a.map(x=>Array.isArray(x)?x[1]*2+(x[0]?1:0):x):a;return{...d,h};};
+      const dec=d=>{if(!d||typeof d.h!=="object")return d;const h={};for(const[id,a]of Object.entries(d.h))h[id]=Array.isArray(a)?a.map(n=>typeof n==="number"?[n%2,Math.floor(n/2)]:n):a;return{...d,h};};
+      const col={doc:id=>{const r=c.doc(id);return{set:d=>r.set(enc(d),{merge:true}),update:d=>r.set(enc(d),{merge:true}),delete:()=>r.delete()};},
+        onSnapshot:(next,err)=>c.onSnapshot(snap=>next({metadata:snap.metadata,docs:snap.docs.map(x=>({id:x.id,data:()=>dec(x.data())}))}),err)};
       return{user,col};
     }catch(e){console.warn(e);setNote("同期を開始できませんでした（この端末にのみ保存）");return null;}},
   async signIn(){
