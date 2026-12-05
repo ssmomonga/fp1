@@ -77,3 +77,4 @@
 - 2026-12-05: GitHub Pages の公開に成功（初回デプロイ失敗→再実行で成功）。ユーザーがスマホでPWAのインストールを確認。Firebase 設定値は未受領（受領後 app/firebase-config.js に設定）
 - 2026-12-05: Firebase 設定（fp1-study）を app/firebase-config.js に反映し公開。sw のキャッシュ名を fp1-v2 に更新
 - 2026-12-05: PWA版の Google ログインをユーザーが確認（Firebase で Google プロバイダを有効化して解決）。次: claude.ai 版から履歴の移行
+- 2026-12-05: claude.ai 版から PWA 版への履歴移行をユーザーが確認（OK）。PWA版を主に使う想定
