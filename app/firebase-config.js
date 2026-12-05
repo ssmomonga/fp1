@@ -5,7 +5,8 @@
 window.FP1_FIREBASE = {
   apiKey: "AIzaSyCQzcF0TzjEoJDC97GINU-SAViETzoYYCg",
   authDomain: "fp1-study.firebaseapp.com",
-  projectId: "fp1-study"
+  projectId: "fp1-study",
+  appId: "1:324480369777:web:024e6b172184e095a607d0"
 };
 /* 例:
 window.FP1_FIREBASE = {
