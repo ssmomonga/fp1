@@ -74,3 +74,4 @@
 - 2026-11-30: パス機能を追加（履歴に記録しない。結果画面に一覧と「パスした肢を解く」、続きから出題にも対応、Pキー）。Version 17
 - 2026-12-02: PWA化を検討。GitHub Pages なら可能だが同期が失われるため、ユーザー判断で見送り（CLAUDE.md に記録）
 - 2026-12-04: PWA版を追加（manifest・sw.js・アイコン、GitHub Pages 自動公開のワークフロー、Firebase 同期〔設定待ち〕、インストールボタン、履歴の書き出し・取り込み）。Pages の有効化と Firebase 設定はユーザー作業（firebase/SETUP.md）
+- 2026-12-05: GitHub Pages の公開に成功（初回デプロイ失敗→再実行で成功）。ユーザーがスマホでPWAのインストールを確認。Firebase 設定値は未受領（受領後 app/firebase-config.js に設定）
