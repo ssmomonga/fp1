@@ -2,3 +2,4 @@ __pycache__/
 *.pyc
 tools/ex_*.json
 *.pdf
+_site/

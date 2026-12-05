@@ -145,6 +145,40 @@ tr.main td{font-weight:700}
 .empty .sheetart i{width:26px;height:16px;border:1.5px solid var(--bubble);border-radius:50%}
 .empty .sheetart i:nth-child(3){background:var(--bubble)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* スマホ幅（520px 以下）：余白と文字を詰め、横並びを折り返す */
+@media (max-width:520px){
+  body{font-size:15px}
+  main{padding-block:14px 56px;gap:14px}
+  section.view{gap:14px}
+  .panel{padding:14px;gap:12px}
+  .brand h1{font-size:1.05rem}
+  .brand .sub{display:none}
+  .store-note{margin-left:0;width:100%;font-size:.7rem}
+  nav.tabs a{padding:8px 10px;font-size:.88rem}
+  .score{gap:6px}
+  .score div{flex:1 1 0;min-width:0;padding:6px 8px;flex-direction:column;align-items:flex-start;gap:0}
+  .score .label{margin-right:0;font-size:.68rem}
+  .score b{font-size:1.15rem}
+  .q-head{gap:8px}
+  .stmt{font-size:1rem;padding:12px}
+  .stem{font-size:.86rem}
+  .ox button{padding:16px 8px}
+  .ox button b{font-size:2.1rem}
+  .chip{font-size:.82rem;padding:5px 10px}
+  .cat-head{padding:8px;gap:8px;flex-wrap:wrap}
+  .cat-head .nm{font-size:.86rem}
+  .radio button{padding:7px 10px;font-size:.82rem}
+  .start-bar{gap:8px}
+  .start-bar .btn{flex:1 1 100%;justify-content:center;padding:12px}
+  .big{gap:14px 20px}
+  .big b{font-size:1.3rem}
+  table{font-size:.8rem}
+  th,td{padding:6px 4px}
+  .bar{min-width:36px}
+  .qitem{font-size:.82rem}
+  .resume .msg{min-width:100%}
+  .explain{font-size:.9rem}
+}
 </style>
 
 <header class="top"><div class="top-in">
@@ -328,7 +362,7 @@ const FB={user:null,auth:null,
 function setupPWA(){
   if(!IS_PWA)return;
   const add=(tag,attrs)=>{const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs))e.setAttribute(k,v);document.head.append(e);};
-  add("link",{rel:"manifest",href:"manifest.webmanifest"});
+  if(!document.querySelector('link[rel="manifest"]'))add("link",{rel:"manifest",href:"manifest.webmanifest"});
   add("link",{rel:"apple-touch-icon",href:"icons/apple-touch-icon.png"});
   add("meta",{name:"theme-color",content:"#2f4fa8"});
   if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(e=>console.warn(e));
