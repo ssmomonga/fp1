@@ -2,7 +2,11 @@
    Firebase コンソールの「プロジェクトの設定 → マイアプリ → SDK の設定と構成（構成）」の値を貼り付ける。
    これらの値は公開されても問題ない識別子で、データの保護は Firestore のセキュリティルールで行う。
    null のままなら、PWA版は端末内にだけ保存する。 */
-window.FP1_FIREBASE = null;
+window.FP1_FIREBASE = {
+  apiKey: "AIzaSyCQzcF0TzjEoJDC97GINU-SAViETzoYYCg",
+  authDomain: "fp1-study.firebaseapp.com",
+  projectId: "fp1-study"
+};
 /* 例:
 window.FP1_FIREBASE = {
   apiKey: "AIza...",
