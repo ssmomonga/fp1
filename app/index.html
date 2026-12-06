@@ -515,7 +515,7 @@ function viewQuiz(){
   const done=quiz.results.length,okN=quiz.results.filter(x=>x.ok).length,nPass=(quiz.passed||[]).length;
   s.append(h("div",{class:"score"},
     h("div",null,h("span",{class:"label",text:"正解"}),h("b",{class:"num",text:`${okN}`}),h("span",{class:"num",text:` / ${done}問`})),
-    h("div",null,h("span",{class:"label",text:"正答率"}),h("b",{class:"num",text:done?`${pct(okN,done)}%`:"–"})),
+    h("div",null,h("span",{class:"label",text:"正答率"}),h("b",{class:"num",text:done?`${(okN/done*100).toFixed(1)}%`:"–"})),
     h("div",null,h("span",{class:"label",text:"残り"}),h("b",{class:"num",text:`${quiz.list.length-done-nPass}`}),h("span",{class:"num",text:"問"}),nPass?h("span",{class:"hint num",text:`（パス ${nPass}）`}):null)));
   s.append(h("div",{class:"q-head"},
     h("span",{class:"num",text:`${quiz.i+1} / ${quiz.list.length}`}),
