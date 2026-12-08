@@ -100,6 +100,23 @@ section.view{display:flex;flex-direction:column;gap:18px}
 .explain{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-size:.93rem}
 .figwrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--figbg)}
 .figwrap img{display:block;width:100%;min-width:520px;height:auto}
+.pch{display:flex;flex-direction:column;gap:8px;list-style:none;margin:0;padding:0}
+.pch button{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;border:1px solid var(--line);background:var(--sheet);border-radius:8px;padding:11px 12px;cursor:pointer;line-height:1.65}
+.pch button:hover:not(:disabled){border-color:var(--bubble)}
+.pch button:disabled{cursor:default}
+.pch .bub{flex:none;width:2.1em;height:1.35em;margin-top:.2em;border:1.5px solid var(--bubble);border-radius:50%;display:grid;place-items:center;color:var(--bubble);font-family:var(--f-mono);font-size:.82rem}
+.pch .txt{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.pch button.correct{border-color:var(--ok);background:var(--ok-soft)}
+.pch button.correct .bub{background:var(--ok);border-color:var(--ok);color:var(--sheet)}
+.pch button.wrong{border-color:var(--ng);background:var(--ng-soft)}
+.pch button.wrong .bub{background:var(--ng);border-color:var(--ng);color:var(--sheet)}
+.pitems{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.pitems li{display:flex;gap:8px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.95rem}
+.pitems li b{flex:none;font-family:var(--f-mono)}
+.lexp{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:12px}
+.lexp .lh{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;font-weight:700;font-size:.9rem}
+.lexp .lh .mk{font-family:var(--f-display);font-size:1.05rem}
+.lexp .lst{font-size:.85rem;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
 .lawnote{border:1px solid var(--warn);background:var(--warn-soft);border-radius:8px;padding:10px 12px;font-size:.86rem;white-space:pre-wrap;overflow-wrap:anywhere}
 .lawnote b{color:var(--warn)}
 .hist{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
@@ -118,6 +135,7 @@ section.view{display:flex;flex-direction:column;gap:18px}
 .score div{flex:1 1 90px;display:flex;align-items:baseline;gap:6px;background:var(--sheet);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
 .score b{font-size:1.35rem;font-weight:500;line-height:1}
 .score .label{margin-right:auto}
+.score .val{display:inline-flex;align-items:baseline;gap:2px;white-space:nowrap}
 .explain{line-height:1.85}
 .explain strong,.lawnote strong{font-weight:700;color:var(--ink);background:linear-gradient(transparent 62%,var(--bubble-soft) 62%)}
 
@@ -231,10 +249,13 @@ const examLabel=k=>`${k.slice(0,4)}年度 第${+k.slice(4)}回（${ROUND_MONTH[+
 function setNote(t){document.getElementById("storeNote").textContent=t;}
 
 /* ---------- 問題データ（questions.json：1肢1レコード） ---------- */
-let ITEMS=[],BYID=new Map(),dataState="loading";
+let ITEMS=[],BYID=new Map(),PITEMS=[],PBYID=new Map(),dataState="loading";
+/* 一問一答の肢（ITEMS）と過去問の問題（PITEMS）。id の形が違う（肢 202601-k01-1／問題 202601-k01）ので、履歴・フラグは同じ保存先で区別できる */
+const getItem=id=>BYID.get(id)||PBYID.get(id);const hasItem=id=>BYID.has(id)||PBYID.has(id);
 async function loadItems(){
   try{const r=await fetch("questions.json",{cache:"no-cache"});if(!r.ok)throw new Error(r.status);
-    ITEMS=(await r.json()).filter(x=>x&&x.id&&!x.exclude);BYID=new Map(ITEMS.map(x=>[x.id,x]));dataState="ok";}
+    ITEMS=(await r.json()).filter(x=>x&&x.id&&!x.exclude);BYID=new Map(ITEMS.map(x=>[x.id,x]));dataState="ok";
+    try{const pr=await fetch("past.json",{cache:"no-cache"});if(pr.ok){PITEMS=(await pr.json()).filter(x=>x&&x.id);PBYID=new Map(PITEMS.map(x=>[x.id,x]));}}catch{}}
   catch(e){dataState="error";}
   render();}
 
@@ -279,12 +300,12 @@ const Hist={mode:"none",docs:{},flags:{},flagDoc:false,exists:new Set(),col:null
     if(!o||o.app!=="fp1"||typeof o.h!=="object")throw new Error("形式が違います");
     let n=0;
     for(const[ek,m]of Object.entries(o.h||{})){if(!/^\d{6}$/.test(ek)||typeof m!=="object")continue;
-      for(const[id,arr]of Object.entries(m)){if(!Array.isArray(arr)||!BYID.has(id))continue;
+      for(const[id,arr]of Object.entries(m)){if(!Array.isArray(arr)||!hasItem(id))continue;
         const seen=new Set(),all=[...this.get(id),...arr].filter(x=>Array.isArray(x)&&(x[0]===0||x[0]===1)&&typeof x[1]==="number")
           .sort((a,b)=>a[1]-b[1]).filter(x=>{const k=x[0]+":"+x[1];if(seen.has(k))return false;seen.add(k);return true;}).slice(-HIST_MAX);
         this.docs[ek]={...(this.docs[ek]||{}),[id]:all};
         if(this.mode==="db")(this.pending.h[ek]=this.pending.h[ek]||{})[id]=all;n++;}}
-    for(const[id,v]of Object.entries(o.f||{})){if(!BYID.has(id)||(v!==0&&v!==1))continue;this.flags={...this.flags,[id]:v};if(this.mode==="db")this.pending.f[id]=v;}
+    for(const[id,v]of Object.entries(o.f||{})){if(!hasItem(id)||(v!==0&&v!==1))continue;this.flags={...this.flags,[id]:v};if(this.mode==="db")this.pending.f[id]=v;}
     if(this.mode==="db"){this.savePending();await this.flush();}else{lsSet("fp1.hist",this.docs);lsSet("fp1.flags",this.flags);}
     return n;},
   hasPending(){return Object.keys(this.pending.h).length>0||Object.keys(this.pending.f).length>0;},
@@ -391,20 +412,20 @@ function accountPanel(){   // PWA 版で同期が設定済みかつ未ログイ�
     h("button",{class:"btn primary",text:"Google でログイン",onclick:()=>FB.signIn()}));}
 
 /* ---------- 状態 ---------- */
-const F=Object.assign({exams:[],rate:"",last:"",flag:"",type:"",subs:[],count:"20"},lsGet("fp1.filter2",{}));
+const F=Object.assign({mode:"limb",order:"random",exams:[],rate:"",last:"",flag:"",type:"",subs:[],count:"20"},lsGet("fp1.filter2",{}));
 const saveF=()=>lsSet("fp1.filter2",F);
 let quiz=null;let openCats=lsGet("fp1.open",{});let pendingReset=false;let pendingDiscard=false;
 /* 出題状態はこの端末のブラウザにだけ保存し、「続きから出題する」に使う */
 const SKEY="fp1.session";
-function saveSession(){if(!quiz||quiz.done)return;lsSet(SKEY,{list:quiz.list,i:quiz.i,picked:quiz.picked,results:quiz.results,passed:quiz.passed||[],savedAt:Date.now()});}
+function saveSession(){if(!quiz||quiz.done)return;lsSet(SKEY,{mode:quiz.mode||"limb",list:quiz.list,i:quiz.i,picked:quiz.picked,results:quiz.results,passed:quiz.passed||[],savedAt:Date.now()});}
 function clearSession(){try{localStorage.removeItem(SKEY);}catch{}}
 function loadSession(){
   const s=lsGet(SKEY,null);
   if(!s||!Array.isArray(s.list)||!Array.isArray(s.results)||typeof s.i!=="number")return null;
   let i=s.i;if(s.picked!=null)i++;           // 解答直後に閉じた場合は次の肢から
-  if(i>=s.list.length||!s.list.slice(i).some(id=>BYID.has(id)))return null;
-  return{list:s.list,i,picked:null,results:s.results.filter(r=>r&&BYID.has(r.id)),passed:(Array.isArray(s.passed)?s.passed:[]).filter(id=>BYID.has(id)),savedAt:s.savedAt};}
-function startQuiz(ids){Hist.flush();quiz={list:ids,i:0,picked:null,results:[],passed:[]};pendingDiscard=false;saveSession();render();window.scrollTo(0,0);}
+  if(i>=s.list.length||!s.list.slice(i).some(id=>hasItem(id)))return null;
+  return{mode:s.mode==="past"?"past":"limb",list:s.list,i,picked:null,results:s.results.filter(r=>r&&hasItem(r.id)),passed:(Array.isArray(s.passed)?s.passed:[]).filter(id=>hasItem(id)),savedAt:s.savedAt};}
+function startQuiz(ids,mode){Hist.flush();quiz={mode:mode||"limb",list:ids,i:0,picked:null,results:[],passed:[]};pendingDiscard=false;saveSession();render();window.scrollTo(0,0);}
 
 /* ---------- ルーティング ---------- */
 const VIEWS=["drill","stats","about"];
@@ -425,9 +446,12 @@ function emptyState(){
     h("p",{class:"hint",text:dataState==="error"?"ページを開き直してください。直らない場合は Claude に知らせてください。":"過去問PDFから一肢一答の問題を作成中です。収録が済むと、ここから出題できるようになります。"})));}
 
 /* ---------- 出題設定 ---------- */
+const isPast=()=>F.mode==="past";
+const pool=()=>isPast()?PITEMS:ITEMS;      // 出題の対象（一問一答＝肢、過去問＝問題）
+const unit=()=>isPast()?"問":"肢";
 function filtered(){
   const ex=new Set(F.exams),sb=new Set(F.subs);
-  return ITEMS.filter(it=>{
+  return pool().filter(it=>{
     if(ex.size&&!ex.has(examKey(it)))return false;
     if(sb.size&&!sb.has(it.sub))return false;
     if(F.flag&&Hist.flagged(it.id)!==(F.flag==="on"))return false;
@@ -439,8 +463,13 @@ function filtered(){
 function viewDrill(){
   const s=h("section",{class:"view"});
   if(!ITEMS.length){s.append(emptyState());return s;}
-  const exams=[...new Set(ITEMS.map(examKey))].sort().reverse();
-  const exCnt=k=>ITEMS.filter(it=>examKey(it)===k).length;
+  const P=pool(),U=unit();
+  const radio=(key,opts)=>h("div",{class:"radio"},opts.map(([v,l])=>h("button",{"aria-pressed":String(F[key]===v),text:l,onclick:()=>{F[key]=v;saveF();render();}})));
+  const pM=h("div",{class:"panel"},h("div",{class:"panel-head"},h("h2",{text:"出題モード"}),h("span",{class:"sel num",text:`一問一答 ${ITEMS.length}肢・過去問 ${PITEMS.length}問`})),
+    radio("mode",[["limb","一問一答（肢ごとに○×）"],["past","過去問（4択）"]]),
+    h("p",{class:"hint",text:isPast()?"試験と同じ4択で出題します。答えると正解と各肢の解説が表示されます。法改正で正解が変わった2問（2024年9月 問10・問30）は出題しません。履歴とフラグは一問一答とは別に記録します。":"選択肢を1つずつ、適切（○）か不適切（×）かで答えます。"}));
+  const exams=[...new Set(P.map(examKey))].sort().reverse();
+  const exCnt=k=>P.filter(it=>examKey(it)===k).length;
   // 試験年度と回
   const p1=h("div",{class:"panel"},h("div",{class:"panel-head"},h("h2",{text:"試験年度と回"}),h("span",{class:"sel",text:F.exams.length?`${F.exams.length}回分を選択中`:"すべての回"})));
   p1.append(h("div",{class:"chips"},exams.map(k=>h("button",{class:"chip","aria-pressed":String(F.exams.includes(k)),onclick:()=>{
@@ -452,42 +481,43 @@ function viewDrill(){
   const tree=h("div",{class:"tree"});
   for(const c of CATS){
     const codes=c.subs.map(x=>x[0]);const nOn=codes.filter(x=>F.subs.includes(x)).length;
-    const total=ITEMS.filter(it=>it.cat===c.code).length;
+    const total=P.filter(it=>it.cat===c.code).length;
     const body=h("div",{class:"cat-body",hidden:!openCats[c.code]},c.subs.map(([sc,sn])=>h("button",{class:"chip","aria-pressed":String(F.subs.includes(sc)),onclick:()=>{
-      F.subs=F.subs.includes(sc)?F.subs.filter(x=>x!==sc):[...F.subs,sc];saveF();render();}},sn,h("span",{class:"cnt num",text:ITEMS.filter(it=>it.sub===sc).length}))));
+      F.subs=F.subs.includes(sc)?F.subs.filter(x=>x!==sc):[...F.subs,sc];saveF();render();}},sn,h("span",{class:"cnt num",text:P.filter(it=>it.sub===sc).length}))));
     tree.append(h("div",{class:"cat"},h("div",{class:"cat-head"},
       h("button",{class:"code"+(nOn===codes.length?" on":""),style:"cursor:pointer;background-clip:padding-box","aria-label":`${c.name}の分類をすべて${nOn===codes.length?"解除":"選択"}`,title:"科目ごと選択／解除",text:c.code,onclick:()=>{
         F.subs=nOn===codes.length?F.subs.filter(x=>!codes.includes(x)):[...new Set([...F.subs,...codes])];saveF();render();}}),
-      h("span",{class:"nm",text:c.name}),h("span",{class:"cnt num",text:(nOn?`${nOn}/${codes.length}分類・`:"")+total+"肢"}),
+      h("span",{class:"nm",text:c.name}),h("span",{class:"cnt num",text:(nOn?`${nOn}/${codes.length}分類・`:"")+total+U}),
       h("button",{class:"toggle","aria-expanded":String(!!openCats[c.code]),text:openCats[c.code]?"閉じる":"分類を開く",onclick:()=>{openCats[c.code]=!openCats[c.code];lsSet("fp1.open",openCats);render();}})),body));}
   p2.append(tree,h("p",{class:"hint",text:"丸い記号を押すと、その科目の分類をまとめて選択・解除できます。"}));
   // 履歴
-  const radio=(key,opts)=>h("div",{class:"radio"},opts.map(([v,l])=>h("button",{"aria-pressed":String(F[key]===v),text:l,onclick:()=>{F[key]=v;saveF();render();}})));
   const p3=h("div",{class:"panel"},h("h2",{text:"解答履歴"}),
     h("div",{class:"row",style:"align-items:flex-start;flex-direction:column;gap:6px"},h("span",{class:"label",text:"直近10回の正答率"}),radio("rate",RATE_OPTS)),
     h("div",{class:"row",style:"align-items:flex-start;flex-direction:column;gap:6px"},h("span",{class:"label",text:"最後に解いたとき"}),radio("last",LAST_OPTS)),
-    h("p",{class:"hint",text:"正答率は直近10回までの解答から計算します（25%ちょうどは「25〜50%」、100%は「75〜100%」に入ります）。どちらかを指定すると、まだ解いていない肢は対象外になります。"}));
-  const nCalc=ITEMS.filter(it=>it.calc).length;
-  const pT=h("div",{class:"panel"},h("div",{class:"panel-head"},h("h2",{text:"問題の種類"}),h("span",{class:"sel num",text:`計算問題 ${nCalc}肢・計算問題以外 ${ITEMS.length-nCalc}肢`})),radio("type",TYPE_OPTS),
-    h("p",{class:"hint",text:"計算問題は、金額・利回りなどの計算結果が正しいかを答える肢です。"}));
-  const nFlag=ITEMS.filter(it=>Hist.flagged(it.id)).length;
-  const pF=h("div",{class:"panel"},h("div",{class:"panel-head"},h("h2",{text:"フラグ"}),h("span",{class:"sel num",text:`フラグ付き ${nFlag}肢`})),radio("flag",FLAG_OPTS),
-    h("p",{class:"hint",text:"初めはすべての肢にフラグが付いています。出題中の画面で、覚えた肢のフラグを外すなどして使ってください。"}));
-  const p4=h("div",{class:"panel"},h("h2",{text:"出題数"}),radio("count",[["10","10肢"],["20","20肢"],["50","50肢"],["100","100肢"],["all","全部"]]),
+    h("p",{class:"hint",text:"正答率は直近10回までの解答から計算します（25%ちょうどは「25〜50%」、100%は「75〜100%」に入ります）。どちらかを指定すると、まだ解いていない"+U+"は対象外になります。"}));
+  const nCalc=P.filter(it=>it.calc).length;
+  const pT=h("div",{class:"panel"},h("div",{class:"panel-head"},h("h2",{text:"問題の種類"}),h("span",{class:"sel num",text:`計算問題 ${nCalc}${U}・計算問題以外 ${P.length-nCalc}${U}`})),radio("type",TYPE_OPTS),
+    h("p",{class:"hint",text:isPast()?"計算問題は、金額・利回りなどを計算して答える問題です。":"計算問題は、金額・利回りなどの計算結果が正しいかを答える肢です。"}));
+  const nFlag=P.filter(it=>Hist.flagged(it.id)).length;
+  const pF=h("div",{class:"panel"},h("div",{class:"panel-head"},h("h2",{text:"フラグ"}),h("span",{class:"sel num",text:`フラグ付き ${nFlag}${U}`})),radio("flag",FLAG_OPTS),
+    h("p",{class:"hint",text:`初めはすべての${U}にフラグが付いています。出題中の画面で、覚えた${U}のフラグを外すなどして使ってください。`}));
+  const p4=h("div",{class:"panel"},h("h2",{text:"出題数"}),radio("count",[["10","10"+U],["20","20"+U],["50","50"+U],["100","100"+U],["all","全部"]]),
+    isPast()?h("div",{class:"row",style:"align-items:flex-start;flex-direction:column;gap:6px"},h("span",{class:"label",text:"出題順"}),radio("order",[["random","ランダム"],["seq","試験回・問題番号順"]])):
     h("p",{class:"hint",text:"出題順はランダムです。"}));
   const list=filtered();const n=F.count==="all"?list.length:Math.min(list.length,+F.count);
+  const ordered=()=>isPast()&&F.order==="seq"?list.slice().sort((a,b)=>examKey(a).localeCompare(examKey(b))||a.q-b.q).slice(0,n):shuffle(list).slice(0,n);
   const bar=h("div",{class:"start-bar"},
-    h("button",{class:"btn primary",disabled:!n,text:n?`${n}肢を解く`:"条件に合う肢がありません",onclick:()=>{
-      startQuiz(shuffle(list).slice(0,n).map(x=>x.id));}}),
-    h("span",{class:"avail",text:`条件に合う肢 ${list.length} / ${ITEMS.length}`}),
+    h("button",{class:"btn primary",disabled:!n,text:n?`${n}${U}を解く`:`条件に合う${U}がありません`,onclick:()=>{
+      startQuiz(ordered().map(x=>x.id),F.mode);}}),
+    h("span",{class:"avail",text:`条件に合う${U} ${list.length} / ${P.length}`}),
     loadSession()?h("span",{class:"hint",style:"width:100%",text:"新しく解き始めると、中断中の出題は破棄されます。"}):null);
-  s.append(...[accountPanel(),resumePanel(),homeBanner(),p1,p2,pT,p3,pF,p4,bar].filter(Boolean));return s;}
+  s.append(...[accountPanel(),resumePanel(),homeBanner(),pM,p1,p2,pT,p3,pF,p4,bar].filter(Boolean));return s;}
 function resumePanel(){
   const ss=loadSession();if(!ss)return null;
   const okN=ss.results.filter(r=>r.ok).length;
   let when="";try{const d=new Date(ss.savedAt);when=`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")} に中断・`;}catch{}
   const p=h("div",{class:"panel resume"},
-    h("span",{class:"msg"},h("b",{text:"中断中の出題があります　"}),h("span",{class:"num",text:`${when}${ss.i+1}／${ss.list.length}問目から（正解 ${okN} / ${ss.results.length}問${ss.passed.length?`・パス ${ss.passed.length}問`:""}）`})));
+    h("span",{class:"msg"},h("b",{text:"中断中の出題があります　"}),h("span",{class:"num",text:`${ss.mode==="past"?"過去問・":"一問一答・"}${when}${ss.i+1}／${ss.list.length}問目から（正解 ${okN} / ${ss.results.length}問${ss.passed.length?`・パス ${ss.passed.length}問`:""}）`})));
   if(pendingDiscard)p.append(h("span",{style:"font-size:.85rem",text:"中断中の出題を破棄しますか？"}),
     h("button",{class:"btn small danger",text:"破棄する",onclick:()=>{clearSession();pendingDiscard=false;toast("中断中の出題を破棄しました");render();}}),
     h("button",{class:"btn small",text:"やめる",onclick:()=>{pendingDiscard=false;render();}}));
@@ -510,13 +540,14 @@ function histDots(arr){  // 解いた回だけを古い順に。○＝正解、�
 function viewQuiz(){
   const s=h("section",{class:"view"});
   if(quiz.done)return viewResult(s);
-  const it=BYID.get(quiz.list[quiz.i]);
+  const it=getItem(quiz.list[quiz.i]);
   if(!it){next();return h("div");}
+  const PAST=quiz.mode==="past";
   const done=quiz.results.length,okN=quiz.results.filter(x=>x.ok).length,nPass=(quiz.passed||[]).length;
   s.append(h("div",{class:"score"},
-    h("div",null,h("span",{class:"label",text:"正解"}),h("b",{class:"num",text:`${okN}`}),h("span",{class:"num",text:` / ${done}問`})),
+    h("div",null,h("span",{class:"label",text:"正解"}),h("span",{class:"val"},h("b",{class:"num",text:`${okN}`}),h("span",{class:"num",text:` / ${done}問`}))),
     h("div",null,h("span",{class:"label",text:"正答率"}),h("b",{class:"num",text:done?`${(okN/done*100).toFixed(1)}%`:"–"})),
-    h("div",null,h("span",{class:"label",text:"残り"}),h("b",{class:"num",text:`${quiz.list.length-done-nPass}`}),h("span",{class:"num",text:"問"}),nPass?h("span",{class:"hint num",text:`（パス ${nPass}）`}):null)));
+    h("div",null,h("span",{class:"label",text:"残り"}),h("span",{class:"val"},h("b",{class:"num",text:`${quiz.list.length-done-nPass}`}),h("span",{class:"num",text:"問"}),nPass?h("span",{class:"hint num",text:`（パス ${nPass}）`}):null))));
   s.append(h("div",{class:"q-head"},
     h("span",{class:"num",text:`${quiz.i+1} / ${quiz.list.length}`}),
     h("div",{class:"progress"},h("i",{style:`width:${quiz.i/quiz.list.length*100}%`})),
@@ -524,6 +555,7 @@ function viewQuiz(){
   const p=h("div",{class:"panel"});
   p.append(h("div",{class:"row"},h("span",{class:"tag",text:`${it.cat} ${CATNAME[it.cat]||""}`}),h("span",{class:"hint",text:SUBNAME[it.sub]||""}),
     h("span",{class:"qid",style:"margin-left:auto",text:it.id}),flagBtn(it.id,true)));
+  if(PAST){viewPastBody(p,it);s.append(p);return s;}
   if(it.stem)p.append(h("p",{class:"stem",text:it.stem}));
   if(it.fig)p.append(h("div",{class:"figwrap"},h("img",{src:it.fig,alt:"問題の図（原本から転載）",loading:"lazy"})));
   p.append(h("p",{class:"stmt",text:it.stmt}));
@@ -543,6 +575,35 @@ function viewQuiz(){
     p.append(h("div",{class:"row"},h("button",{class:"btn primary",text:quiz.i+1<quiz.list.length?"次の肢へ":"結果を見る",onclick:next}),h("span",{class:"kbd",text:"Enter で次へ"})));
   }else p.append(h("span",{class:"kbd",text:"キーボード: O または 1 で○、X または 2 で×、P でパス、F でフラグ"}));
   s.append(p);return s;}
+const LABEL_ABC="abcdefgh";
+function viewPastBody(p,it){   // 過去問（4択）：問題文・図・(a)(b)(c)・選択肢 → 解答後に正解と各肢の解説
+  p.append(h("p",{class:"stmt",style:"font-size:.98rem",text:it.stem}));
+  if(it.fig)p.append(h("div",{class:"figwrap"},h("img",{src:it.fig,alt:"問題の図（原本から転載）",loading:"lazy"})));
+  if(it.items&&it.items.length)p.append(h("ul",{class:"pitems"},it.items.map((t,i)=>h("li",null,h("b",{text:`(${LABEL_ABC[i]})`}),h("span",{text:t})))));
+  const picked=quiz.picked;
+  p.append(h("ol",{class:"pch"},it.choices.map((c,i)=>{const k=i+1;let cls="";
+    if(picked!=null){if(k===it.answer)cls="correct";else if(k===picked)cls="wrong";}
+    return h("li",null,h("button",{class:cls,disabled:picked!=null,onclick:()=>answerPast(k)},h("span",{class:"bub",text:k}),h("span",{class:"txt",text:c})));})));
+  if(picked==null){
+    p.append(h("div",{class:"row",style:"justify-content:center"},h("button",{class:"btn small",text:"パス（答えずに次へ）",onclick:passLimb})));
+    p.append(h("span",{class:"kbd",text:"キーボード: 1〜4 で選択、P でパス、F でフラグ"}));return;}
+  const ok=picked===it.answer;
+  p.append(h("div",{class:"verdict "+(ok?"ok":"ng"),text:(ok?"正解":"不正解")+`　正解は ${it.answer}`}));
+  const st=statOf(it.id);
+  p.append(h("div",{class:"row"},h("span",{class:"label",text:"この問題の直近の履歴"}),histDots(st.arr),h("span",{class:"hint num",text:`${st.ok}/${st.n}`})));
+  p.append(h("span",{class:"label",text:"各肢の解説"}));
+  it.limbs.forEach((lid,i)=>{const L=BYID.get(lid);if(!L)return;
+    const name=it.kind==="cnt"?`(${LABEL_ABC[i]})`:it.kind==="combo"?`記述${i+1}`:`肢${i+1}`;
+    const box=h("div",{class:"lexp"},h("div",{class:"lh"},h("span",{text:name}),h("span",{class:"mk",text:L.answer?"○":"×"}),h("span",{class:"hint",text:L.answer?"適切・正しい":"不適切・誤り"})));
+    if(it.kind==="combo")box.append(h("p",{class:"lst",text:L.stmt}));
+    if(L.expl)box.append(h("p",{class:"explain"},...rich(L.expl)));
+    p.append(box);});
+  p.append(h("div",{class:"row"},h("button",{class:"btn primary",text:quiz.i+1<quiz.list.length?"次の問題へ":"結果を見る",onclick:next}),h("span",{class:"kbd",text:"Enter で次へ"})));}
+function answerPast(k){
+  if(quiz.picked!=null)return;const it=getItem(quiz.list[quiz.i]);const ok=k===it.answer;
+  quiz.picked=k;quiz.results.push({id:it.id,ok,pick:k});saveSession();
+  Hist.record(it.id,ok);
+  render();}
 async function answer(v){
   if(quiz.picked!=null)return;const it=BYID.get(quiz.list[quiz.i]);const ok=v===it.answer;
   quiz.picked=v;quiz.results.push({id:it.id,ok});saveSession();
@@ -555,26 +616,30 @@ document.addEventListener("keydown",e=>{
   if(e.metaKey||e.ctrlKey||e.altKey)return;
   const k=e.key.toLowerCase();
   if(k==="f"){document.querySelector(".panel .flagbtn")?.click();return;}
-  if(quiz.picked==null){if(k==="o"||k==="1")answer(true);else if(k==="x"||k==="2")answer(false);else if(k==="p")passLimb();}
+  if(quiz.picked==null){if(quiz.mode==="past"){if(/^[1-4]$/.test(k))answerPast(+k);else if(k==="p")passLimb();}
+    else if(k==="o"||k==="1")answer(true);else if(k==="x"||k==="2")answer(false);else if(k==="p")passLimb();}
   else if(e.key==="Enter"){e.preventDefault();next();}});
 function viewResult(s){
   const r=quiz.results,okN=r.filter(x=>x.ok).length;
   const p=h("div",{class:"panel"},h("h2",{text:quiz.paused?"中断時点の結果":"結果"}),
-    quiz.paused?h("p",{class:"hint",text:"出題は中断中です。出題設定の画面の「続きから出題する」で、残りの肢を解けます（この端末のブラウザに記録しています）。"}):null,
+    quiz.paused?h("p",{class:"hint",text:"出題は中断中です。出題設定の画面の「続きから出題する」で、残りを解けます（この端末のブラウザに記録しています）。"}):null,
     h("div",{class:"big"},h("div",null,h("b",{text:`${okN}/${r.length}`}),h("span",{text:"正解数"})),
       h("div",null,h("b",{text:r.length?pct(okN,r.length)+"%":"–"}),h("span",{text:"正答率"})),
       (quiz.passed||[]).length?h("div",null,h("b",{text:quiz.passed.length}),h("span",{text:"パス"})):null));
-  const wrong=r.filter(x=>!x.ok).map(x=>BYID.get(x.id)).filter(Boolean);
-  if(wrong.length){p.append(h("span",{class:"label",text:"間違えた肢"}));
-    p.append(h("div",{class:"qlist"},wrong.map(it=>h("div",{class:"qitem"},h("div",{class:"t"},h("span",{class:"qid",text:it.id+"　"}),it.stmt),
-      h("div",{class:"row",style:"gap:6px"},h("span",{class:"hint",text:"正解 "+(it.answer?"○":"×")}),flagBtn(it.id,true))))));}
-  const passed=(quiz.passed||[]).map(id=>BYID.get(id)).filter(Boolean);
-  if(passed.length){p.append(h("span",{class:"label",text:"パスした肢"}));
-    p.append(h("div",{class:"qlist"},passed.map(it=>h("div",{class:"qitem"},h("div",{class:"t"},h("span",{class:"qid",text:it.id+"　"}),it.stmt),
+  const PAST=quiz.mode==="past",QU=PAST?"問":"肢";
+  const txt=it=>PAST?it.stem.split("\n")[0]:it.stmt;
+  const ansTxt=it=>PAST?`正解 ${it.answer}`:"正解 "+(it.answer?"○":"×");
+  const wrong=r.filter(x=>!x.ok).map(x=>getItem(x.id)).filter(Boolean);
+  if(wrong.length){p.append(h("span",{class:"label",text:"間違えた"+QU}));
+    p.append(h("div",{class:"qlist"},wrong.map(it=>h("div",{class:"qitem"},h("div",{class:"t"},h("span",{class:"qid",text:it.id+"　"}),txt(it)),
+      h("div",{class:"row",style:"gap:6px"},h("span",{class:"hint",text:ansTxt(it)}),flagBtn(it.id,true))))));}
+  const passed=(quiz.passed||[]).map(id=>getItem(id)).filter(Boolean);
+  if(passed.length){p.append(h("span",{class:"label",text:"パスした"+QU}));
+    p.append(h("div",{class:"qlist"},passed.map(it=>h("div",{class:"qitem"},h("div",{class:"t"},h("span",{class:"qid",text:it.id+"　"}),txt(it)),
       h("div",{class:"row",style:"gap:6px"},flagBtn(it.id,true))))));}
   p.append(h("div",{class:"row"},
-    passed.length&&!quiz.paused?h("button",{class:"btn primary",text:`パスした${passed.length}肢を解く`,onclick:()=>startQuiz(shuffle(passed.map(x=>x.id)))}):null,
-    wrong.length&&!quiz.paused?h("button",{class:"btn primary",text:`間違えた${wrong.length}肢をもう一度`,onclick:()=>startQuiz(shuffle(wrong.map(x=>x.id)))}):null,
+    passed.length&&!quiz.paused?h("button",{class:"btn primary",text:`パスした${passed.length}${QU}を解く`,onclick:()=>startQuiz(shuffle(passed.map(x=>x.id)),quiz.mode)}):null,
+    wrong.length&&!quiz.paused?h("button",{class:"btn primary",text:`間違えた${wrong.length}${QU}をもう一度`,onclick:()=>startQuiz(shuffle(wrong.map(x=>x.id)),quiz.mode)}):null,
     h("button",{class:"btn",text:"出題設定に戻る",onclick:()=>{Hist.flush();quiz=null;render();}})));
   s.append(p);return s;}
 
@@ -583,26 +648,30 @@ function agg(list){let n=0,ok=0,done=0,ng=0;for(const it of list){const s=statOf
 function rowCells(label,a,cls){const r=pct(a.ok,a.n);const color=r==null?"var(--line)":r>=75?"var(--ok)":r>=50?"var(--warn)":"var(--ng)";
   return h("tr",{class:cls},h("td",null,label),h("td",{class:"r num",text:a.total}),h("td",{class:"r num",text:a.done}),
     h("td",{class:"r num",text:r==null?"–":r+"%"}),h("td",null,h("div",{class:"bar"},h("i",{style:`width:${r??0}%;background:${color}`}))),h("td",{class:"r num",text:a.ng||""}));}
-const thead=first=>h("thead",null,h("tr",null,h("th",{text:first}),h("th",{class:"r",text:"肢数"}),h("th",{class:"r",text:"解答済"}),h("th",{class:"r",text:"正答率"}),h("th",{text:""}),h("th",{class:"r",text:"前回×"})));
+const thead=(first,u="肢")=>h("thead",null,h("tr",null,h("th",{text:first}),h("th",{class:"r",text:u+"数"}),h("th",{class:"r",text:"解答済"}),h("th",{class:"r",text:"正答率"}),h("th",{text:""}),h("th",{class:"r",text:"前回×"})));
+let statMode=lsGet("fp1.statMode","limb");
 function viewStats(){
   const s=h("section",{class:"view"});
   if(!ITEMS.length){s.append(emptyState());return s;}
-  const t=agg(ITEMS);
-  s.append(h("div",{class:"panel"},h("h2",{text:"全体"}),h("div",{class:"big"},
-    h("div",null,h("b",{text:t.total}),h("span",{text:"収録肢数"})),
-    h("div",null,h("b",{text:t.done}),h("span",{text:"解いたことのある肢"})),
-    h("div",null,h("b",{text:(pct(t.ok,t.n)??"–")+(t.n?"%":"")}),h("span",{text:"正答率（各肢の直近10回）"})),
+  const PAST=statMode==="past"&&PITEMS.length,L=PAST?PITEMS:ITEMS,U=PAST?"問":"肢";
+  s.append(h("div",{class:"panel"},h("h2",{text:"表示する成績"}),h("div",{class:"radio"},
+    [["limb","一問一答"],["past","過去問（4択）"]].map(([v,l])=>h("button",{"aria-pressed":String((PAST?"past":"limb")===v),text:l,onclick:()=>{statMode=v;lsSet("fp1.statMode",v);render();}})))));
+  const t=agg(L);
+  s.append(h("div",{class:"panel"},h("h2",{text:PAST?"過去問の全体":"一問一答の全体"}),h("div",{class:"big"},
+    h("div",null,h("b",{text:t.total}),h("span",{text:"収録"+U+"数"})),
+    h("div",null,h("b",{text:t.done}),h("span",{text:"解いたことのある"+U})),
+    h("div",null,h("b",{text:(pct(t.ok,t.n)??"–")+(t.n?"%":"")}),h("span",{text:`正答率（各${U}の直近10回）`})),
     h("div",null,h("b",{text:t.ng}),h("span",{text:"前回不正解"})),
-    h("div",null,h("b",{text:ITEMS.filter(it=>Hist.flagged(it.id)).length}),h("span",{text:"フラグ付き"})))));
+    h("div",null,h("b",{text:L.filter(it=>Hist.flagged(it.id)).length}),h("span",{text:"フラグ付き"})))));
   const tb=h("tbody");
-  for(const c of CATS){tb.append(rowCells(`${c.code} ${c.name}`,agg(ITEMS.filter(it=>it.cat===c.code)),"main"));
-    for(const[sc,sn]of c.subs)tb.append(rowCells(sn,agg(ITEMS.filter(it=>it.sub===sc)),"sub"));}
-  s.append(h("div",{class:"panel"},h("h2",{text:"科目・分類別"}),h("div",{class:"table-wrap"},h("table",null,thead("科目・分類"),tb)),
+  for(const c of CATS){tb.append(rowCells(`${c.code} ${c.name}`,agg(L.filter(it=>it.cat===c.code)),"main"));
+    for(const[sc,sn]of c.subs)tb.append(rowCells(sn,agg(L.filter(it=>it.sub===sc)),"sub"));}
+  s.append(h("div",{class:"panel"},h("h2",{text:"科目・分類別"}),h("div",{class:"table-wrap"},h("table",null,thead("科目・分類",U),tb)),
     h("p",{class:"hint",text:"色は 75%以上・50%以上・50%未満 の目安です（合格基準とは関係ありません）。"})));
-  const exams=[...new Set(ITEMS.map(examKey))].sort().reverse();
-  s.append(h("div",{class:"panel"},h("h2",{text:"試験回別"}),h("div",{class:"table-wrap"},h("table",null,thead("試験回"),
-    h("tbody",null,exams.map(k=>rowCells(examLabel(k),agg(ITEMS.filter(it=>examKey(it)===k)))))))));
-  const reset=h("div",{class:"panel"},h("h2",{text:"履歴のリセット"}),h("p",{class:"hint",text:"すべての肢の解答履歴を消します。フラグは消えません。"}));
+  const exams=[...new Set(L.map(examKey))].sort().reverse();
+  s.append(h("div",{class:"panel"},h("h2",{text:"試験回別"}),h("div",{class:"table-wrap"},h("table",null,thead("試験回",U),
+    h("tbody",null,exams.map(k=>rowCells(examLabel(k),agg(L.filter(it=>examKey(it)===k)))))))));
+  const reset=h("div",{class:"panel"},h("h2",{text:"履歴のリセット"}),h("p",{class:"hint",text:"一問一答と過去問の、すべての解答履歴を消します。フラグは消えません。"}));
   if(pendingReset)reset.append(h("div",{class:"confirm"},h("span",{text:"解答履歴をすべて消します。元に戻せません。"}),
     h("button",{class:"btn danger small",text:"消去する",onclick:async()=>{pendingReset=false;try{await Hist.clearAll();toast("履歴を消去しました");}catch(e){toast("消去できませんでした（"+(e?.code||"error")+"）");}render();}}),
     h("button",{class:"btn small",text:"やめる",onclick:()=>{pendingReset=false;render();}})));
