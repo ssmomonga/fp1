@@ -13,7 +13,7 @@ FP技能検定1級 学科・基礎編の過去問を一肢一答（○×）で�
   - 同じ `app/index.html` を使う。iframe 内かつ claude 実行環境ありなら claude.ai 版、最上位で開かれたら PWA 版（`IS_PWA`）
   - PWA 版の同期: Firebase（Google ログイン＋Firestore）。`app/firebase-config.js` の `window.FP1_FIREBASE` が null の間は端末内保存。保存先は `users/<uid>/fp1/`（`h-<年度回>`・`flags`、書き込みは merge）。Firestore は配列の中の配列を保存できないため、履歴の各記録 `[正誤,時刻]` は `時刻×2＋正誤` の数値に変換して保存し、読み込み時に戻す（2026-12-05 修正。修正前は「次の肢へ」で保存に失敗し、未送信分は端末の `fp1.pending` に残っていた）。ルールは `firebase/firestore.rules`
   - 公開時は `tools/pages_wrap.py` が `app/` を `_site/` にコピーし、index.html に doctype・viewport（viewport-fit=cover）・セーフエリアの余白・基本リセットを付ける（Artifact が自動で付ける骨組みの代わり。これが無いとスマホでパソコン幅表示になる）。`app/index.html` 自体には骨組みを書かない（Artifact の規約）
-  - PWA 版の部品: `manifest.webmanifest`、`sw.js`（同一サイトはネットワーク優先・失敗時キャッシュ。questions.json を変えたら CACHE 名を上げてもよい）、`icons/`
+  - PWA 版の部品: `manifest.webmanifest`、`sw.js`（同一サイトはネットワーク優先・失敗時キャッシュ。questions.json を変えたら CACHE 名を上げてもよい）、`icons/`（2026-12-08 ユーザー作成のアイコンに差し替え: icon-128x128・192x192・512x512・apple-touch-icon〔180px〕。円形バッジで四隅は透明。Android の maskable 用 icon-maskable-512x512 は 512 版を80%に縮めて紺 #152944 の背景に載せて作成）
   - claude.ai 版と PWA 版の保存先は別。移行は「成績」タブの書き出し（JSON）→取り込み（時刻で重複除去して直近10回、フラグは上書き）
 - リポジトリ: https://github.com/ssmomonga/fp1（公開設定。問題文の著作権リスクは説明済みで、公開はユーザー判断）
 
