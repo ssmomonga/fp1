@@ -125,6 +125,8 @@ section.view{display:flex;flex-direction:column;gap:18px}
 .resume{flex-direction:row;align-items:center;gap:10px;flex-wrap:wrap;border-color:var(--accent);background:var(--accent-soft)}
 .resume .msg{flex:1;min-width:13em;font-size:.9rem}
 .kbd{font-family:var(--f-mono);font-size:.72rem;color:var(--muted)}
+.nextrow .btn{flex:1 1 100%;width:100%;justify-content:center}
+.nextrow .kbd{flex-basis:100%;text-align:center}
 .flagbtn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--sheet);border-radius:99px;padding:4px 12px;cursor:pointer;font-size:.8rem;font-weight:700;color:var(--muted)}
 .flagbtn svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2}
 .flagbtn[aria-pressed="true"]{border-color:var(--warn);background:var(--warn-soft);color:var(--warn)}
@@ -592,7 +594,7 @@ function viewQuiz(){
     if(it.expl)p.append(h("p",{class:"explain"},...rich(it.expl)));
     const st=statOf(it.id);
     p.append(h("div",{class:"row"},h("span",{class:"label",text:"直近の履歴"}),histDots(st.arr),h("span",{class:"hint num",text:`${st.ok}/${st.n}`})));
-    p.append(h("div",{class:"row"},h("button",{class:"btn primary",text:quiz.i+1<quiz.list.length?"次の肢へ":"結果を見る",onclick:next}),h("span",{class:"kbd",text:"Enter で次へ"})));
+    p.append(h("div",{class:"row nextrow"},h("button",{class:"btn primary",text:quiz.i+1<quiz.list.length?"次の肢へ":"結果を見る",onclick:next}),h("span",{class:"kbd",text:"Enter で次へ"})));
   }else p.append(h("span",{class:"kbd",text:"キーボード: O または 1 で○、X または 2 で×、P でパス、F でフラグ"}));
   s.append(p);return s;}
 const LABEL_ABC="abcdefgh";
@@ -635,7 +637,7 @@ function viewPastBody(p,it){   // 過去問（4択）：問題文・図・(a)(b)
     if(L.expl)box.append(h("p",{class:"explain"},...rich(L.expl)));
     p.append(box);});
   }
-  p.append(h("div",{class:"row"},h("button",{class:"btn primary",text:quiz.i+1<quiz.list.length?"次の問題へ":"結果を見る",onclick:next}),h("span",{class:"kbd",text:"Enter で次へ"})));}
+  p.append(h("div",{class:"row nextrow"},h("button",{class:"btn primary",text:quiz.i+1<quiz.list.length?"次の問題へ":"結果を見る",onclick:next}),h("span",{class:"kbd",text:"Enter で次へ"})));}
 function answerPast(k){
   if(quiz.picked!=null)return;const it=getItem(quiz.list[quiz.i]);const ok=k===it.answer;
   quiz.picked=k;quiz.results.push({id:it.id,ok,pick:k});saveSession();
