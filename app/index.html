@@ -619,6 +619,14 @@ function viewPastBody(p,it){   // 過去問（4択）：問題文・図・(a)(b)
   p.append(h("div",{class:"verdict "+(ok?"ok":"ng"),text:(ok?"正解":"不正解")+`　正解は ${it.answer}`}));
   const st=statOf(it.id);
   p.append(h("div",{class:"row"},h("span",{class:"label",text:"この問題の直近の履歴"}),histDots(st.arr),h("span",{class:"hint num",text:`${st.ok}/${st.n}`})));
+  if(it.calc){   // 計算問題は肢ごとに分けず、正しい値を導く解説を1つだけ出す
+    p.append(h("span",{class:"label",text:"解説"}));
+    it.limbs.map(lid=>BYID.get(lid)).filter(L=>L&&L.answer).forEach(L=>{
+      const box=h("div",{class:"lexp"});
+      if(it.kind==="combo")box.append(h("p",{class:"lst",text:L.stmt}));
+      if(L.expl)box.append(h("p",{class:"explain"},...rich(L.expl)));
+      p.append(box);});
+  }else{
   p.append(h("span",{class:"label",text:"各肢の解説"}));
   it.limbs.forEach((lid,i)=>{const L=BYID.get(lid);if(!L)return;
     const name=it.kind==="cnt"?`(${LABEL_ABC[i]})`:it.kind==="combo"?`記述${i+1}`:`肢${i+1}`;
@@ -626,6 +634,7 @@ function viewPastBody(p,it){   // 過去問（4択）：問題文・図・(a)(b)
     if(it.kind==="combo")box.append(h("p",{class:"lst",text:L.stmt}));
     if(L.expl)box.append(h("p",{class:"explain"},...rich(L.expl)));
     p.append(box);});
+  }
   p.append(h("div",{class:"row"},h("button",{class:"btn primary",text:quiz.i+1<quiz.list.length?"次の問題へ":"結果を見る",onclick:next}),h("span",{class:"kbd",text:"Enter で次へ"})));}
 function answerPast(k){
   if(quiz.picked!=null)return;const it=getItem(quiz.list[quiz.i]);const ok=k===it.answer;
