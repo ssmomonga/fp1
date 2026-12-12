@@ -79,7 +79,7 @@ section.view{display:flex;flex-direction:column;gap:18px}
 
 /* 出題画面 */
 .q-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:.82rem;color:var(--muted)}
-.progress{flex:1 1 120px;height:6px;background:var(--line);border-radius:99px;overflow:hidden;min-width:80px}
+.progress{flex:1 1 40px;height:6px;background:var(--line);border-radius:99px;overflow:hidden;min-width:40px}
 .progress i{display:block;height:100%;background:var(--accent)}
 .tag{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:99px;background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:.76rem}
 .qid{font-family:var(--f-mono);font-size:.8rem;color:var(--muted)}
@@ -129,6 +129,7 @@ section.view{display:flex;flex-direction:column;gap:18px}
 .nextrow .kbd{flex-basis:100%;text-align:center}
 .rvnote{border:1px solid var(--line);border-left:4px solid var(--accent,#2f4fa8);background:var(--sheet);border-radius:8px;padding:8px 12px;margin:0 0 10px;font-size:.85rem}
 .rvnav{margin-top:14px}
+.qhb{width:7.4em;justify-content:center;white-space:nowrap;flex:none}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:8px 0}
 .cal-w{text-align:center;font-size:.72rem;color:var(--muted);padding:2px 0}
 .cal-w.sun,.cal-d.sun .cd{color:#c0504d}.cal-w.sat,.cal-d.sat .cd{color:#3d6fc4}
@@ -611,8 +612,8 @@ function viewQuiz(){
   s.append(h("div",{class:"q-head"},
     h("span",{class:"num",text:`${idx+1} / ${quiz.list.length}`}),
     h("div",{class:"progress"},h("i",{style:`width:${quiz.i/quiz.list.length*100}%`})),
-    !RV&&quiz.i>0?h("button",{class:"btn small",text:"← 前の問題",title:"前の問題と解説を読み返す",onclick:()=>review(quiz.i-1)}):null,
-    h("button",{class:"btn small",text:"中断する",onclick:()=>{Hist.flush();saveSession();if(quiz.results.length||(quiz.passed||[]).length){quiz.done=true;quiz.paused=true;}else quiz=null;render();}})));
+    !RV&&quiz.i>0?h("button",{class:"btn small qhb",text:"← 前の問題",title:"前の問題と解説を読み返す",onclick:()=>review(quiz.i-1)}):null,
+    h("button",{class:"btn small qhb",text:"中断",onclick:()=>{Hist.flush();saveSession();if(quiz.results.length||(quiz.passed||[]).length){quiz.done=true;quiz.paused=true;}else quiz=null;render();}})));
   if(RV)s.append(h("div",{class:"rvnote"},h("b",{text:"前の問題を表示中"}),h("span",{text:"　解答は変更できません。読み終えたら「今の問題に戻る」を押してください。"})));
   const p=h("div",{class:"panel"});
   p.append(h("div",{class:"row"},h("span",{class:"tag",text:`${it.cat} ${CATNAME[it.cat]||""}`}),h("span",{class:"hint",text:SUBNAME[it.sub]||""}),
@@ -627,7 +628,7 @@ function viewQuiz(){
     ox.append(h("button",{class:cls,disabled:picked!=null||RV,"aria-label":`${mk}（${lb}）`,onclick:()=>answer(v)},h("b",{text:mk})));});
   p.append(ox);
   if(passedRV){p.append(h("p",{class:"hint",text:"この肢はパスしました（解説は表示しません）。"}));reviewNav(p,idx);s.append(p);return s;}
-  if(picked==null)p.append(h("div",{class:"row",style:"justify-content:center"},h("button",{class:"btn small",text:"パス（答えずに次へ）",onclick:passLimb})));
+  if(picked==null)p.append(h("div",{class:"row",style:"justify-content:center"},h("button",{class:"btn small",text:"パス",title:"答えずに次へ（履歴に残りません）",onclick:passLimb})));
   if(picked!=null){const ok=picked===it.answer;
     p.append(h("div",{class:"verdict "+(ok?"ok":"ng"),text:(ok?"正解":"不正解")+`　この肢は ${it.answer?"○（適切）":"×（不適切）"}`}));
     if(it.law)p.append(h("div",{class:"lawnote"},h("b",{text:"法改正等の注意　"}),...rich(it.law)));
@@ -656,7 +657,7 @@ function viewPastBody(p,it,picked,RV,passedRV,idx){   // 過去問（4択）：�
     return h("li",null,h("button",{class:cls,disabled:picked!=null||RV,onclick:()=>answerPast(k)},h("span",{class:"bub",text:k}),h("span",{class:"txt",text:c})));})));
   if(passedRV){p.append(h("p",{class:"hint",text:"この問題はパスしました（解説は表示しません）。"}));reviewNav(p,idx);return;}
   if(picked==null){
-    p.append(h("div",{class:"row",style:"justify-content:center"},h("button",{class:"btn small",text:"パス（答えずに次へ）",onclick:passLimb})));
+    p.append(h("div",{class:"row",style:"justify-content:center"},h("button",{class:"btn small",text:"パス",title:"答えずに次へ（履歴に残りません）",onclick:passLimb})));
     p.append(h("span",{class:"kbd",text:"キーボード: 1〜4 で選択、P でパス、F でフラグ"}));return;}
   const ok=picked===it.answer;
   p.append(h("div",{class:"verdict "+(ok?"ok":"ng"),text:(ok?"正解":"不正解")+`　正解は ${it.answer}`}));
