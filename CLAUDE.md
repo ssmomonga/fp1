@@ -8,7 +8,7 @@ FP技能検定1級 学科・基礎編の過去問を一肢一答（○×）で�
   - capabilities: `db`（解答履歴・フラグ）、`user`、`downloads`（現在は未使用）
   - 更新時は `app/index.html` を Artifact の同じURL（`url` 指定）へ publish する。データを変えたときは `files` に `{"questions.json": "<リポジトリ>/app/questions.json", "past.json": "<リポジトリ>/app/past.json"}` を渡す（図を追加・変更したときは `"figs/<id>.png"` も渡す。渡さなかったファイルは前の版のまま残る）
   - スマホ（Android・ホーム画面追加）で利用でき、端末間の同期も確認済み
-  - 最新の公開: Version 26（2026-12-10、「次の肢へ」「次の問題へ」ボタンを全幅に）
+  - 最新の公開: Version 27（2026-12-12、出題中に前の問題を読み返す機能）
 - PWA版（GitHub Pages）: https://ssmomonga.github.io/fp1/ （2026-12-04 追加。`.github/workflows/pages.yml` が main の `app/` の変更を自動公開。Pages の有効化〔Source: GitHub Actions〕と Firebase の設定はユーザー作業＝ `firebase/SETUP.md`。GitHub Pages の設定 API はこのセッションのプロキシで不可）
   - 同じ `app/index.html` を使う。iframe 内かつ claude 実行環境ありなら claude.ai 版、最上位で開かれたら PWA 版（`IS_PWA`）
   - PWA 版の同期: Firebase（Google ログイン＋Firestore）。`app/firebase-config.js` の `window.FP1_FIREBASE` が null の間は端末内保存。保存先は `users/<uid>/fp1/`（`h-<年度回>`・`flags`、書き込みは merge）。Firestore は配列の中の配列を保存できないため、履歴の各記録 `[正誤,時刻]` は `時刻×2＋正誤` の数値に変換して保存し、読み込み時に戻す（2026-12-05 修正。修正前は「次の肢へ」で保存に失敗し、未送信分は端末の `fp1.pending` に残っていた）。ルールは `firebase/firestore.rules`
@@ -70,6 +70,7 @@ FP技能検定1級 学科・基礎編の過去問を一肢一答（○×）で�
 
 #### 出題中
 - 上部: 「正解 x / y問」「正答率 z%」（小数点以下1桁。例 66.7%）「残り n問（パス m）」を常時表示、進捗バー「i / N」、「中断する」
+- 前の問題の読み返し（2026-12-12）: 2問目以降は進捗バーの横に「← 前の問題」。押すと直前に解いた問題を解答・正誤・解説つきで表示（選択肢は押せない。パスした問題は「パスしました」とだけ出し、解説は出さない）。「← 前の肢／問題」「次の肢／問題 →」でさかのぼり、「今の肢／問題に戻る」（Enter・Esc）で元の問題へ。履歴・正答数・中断データは変えない（`quiz.rv`、保存しない）
 - 肢カード: 科目タグ・小分類名・問題番号・フラグボタン（アイコンのみ、トーストなし）、設問（stem）、図（fig がある場合。白地の枠内に表示し、スマホでは横スクロール）、肢の文（stmt）
 - ○×ボタン（記号のみ、説明文なし）。解答前は下に「パス（答えずに次へ）」。パスした肢は解答履歴に記録しない（正答率にも入れない）。
 - ○×の解答後は正解側を緑、誤って選んだ側を赤で表示
