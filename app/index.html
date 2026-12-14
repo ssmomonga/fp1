@@ -149,6 +149,8 @@ section.view{display:flex;flex-direction:column;gap:18px}
 .flagbtn[aria-pressed="true"] svg{fill:currentColor}
 .flagbtn.icon{padding:6px 9px}
 .flagbtn.icon svg{width:16px;height:16px}
+.flaggrp{display:inline-flex;gap:4px;flex:none}
+.qmeta{margin-left:auto;display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .score{display:flex;gap:10px;flex-wrap:wrap}
 .score div{flex:1 1 90px;display:flex;align-items:baseline;gap:6px;background:var(--sheet);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
 .score b{font-size:1.35rem;font-weight:500;line-height:1}
@@ -244,7 +246,6 @@ const CATNAME=Object.fromEntries(CATS.map(c=>[c.code,c.name]));
 const ROUND_MONTH={1:"5月",2:"9月",3:"1月"};
 const RATE_OPTS=[["","指定なし"],["0","0〜25%"],["25","25〜50%"],["50","50〜75%"],["75","75〜100%"]];
 const LAST_OPTS=[["","指定なし"],["ok","前回正解"],["ng","前回不正解"]];
-const FLAG_OPTS=[["","指定なし"],["on","フラグあり"],["off","フラグなし"]];
 const TYPE_OPTS=[["","指定なし"],["text","計算問題以外"],["calc","計算問題"]];
 const HIST_MAX=10;
 
@@ -283,8 +284,8 @@ async function loadItems(){
    pending はブラウザを閉じても失われないよう localStorage（fp1.pending）にも保存し、次回起動時に送る。 */
 const PKEY="fp1.pending";
 const SCORE_MAX=10;
-const Hist={mode:"none",docs:{},flags:{},flagDoc:false,scores:{},scoreDoc:false,daily:{},dailyDoc:false,exists:new Set(),col:null,loaded:false,
-  pending:{h:{},f:{},s:{},d:{}},flushing:false,
+const Hist={mode:"none",docs:{},flags:{},flagDoc:false,levels:{},levelDoc:false,scores:{},scoreDoc:false,daily:{},dailyDoc:false,exists:new Set(),col:null,loaded:false,
+  pending:{h:{},f:{},l:{},s:{},d:{}},flushing:false,
   async init(){
     this.readyP=new Promise(r=>this._ready=r);   // サーバーの履歴を読み終えたら解決
     let db=null,uid=null;
@@ -297,25 +298,25 @@ const Hist={mode:"none",docs:{},flags:{},flagDoc:false,scores:{},scoreDoc:false,
     }
     if(col){
       this.mode="db";this.col=col;
-      const pd=lsGet(PKEY,null);if(pd&&typeof pd==="object")this.pending={h:pd.h||{},f:pd.f||{},s:pd.s||{},d:pd.d||{}};
+      const pd=lsGet(PKEY,null);if(pd&&typeof pd==="object")this.pending={h:pd.h||{},f:pd.f||{},l:pd.l||{},s:pd.s||{},d:pd.d||{}};
       let first=true;
       const timer=setTimeout(()=>{if(!this.loaded){setNote("履歴の保存先に接続できません");}},10000);
       this.col.onSnapshot(snap=>{
         if(!snap.metadata.fromCache)clearTimeout(timer);
-        const d={};let fl={},hasFl=false,sc={},hasSc=false,dy={},hasDy=false;const ex=new Set();
-        for(const s of snap.docs){if(s.id.startsWith("h-")){d[s.id.slice(2)]=s.data()?.h||{};ex.add(s.id.slice(2));}else if(s.id==="flags"){fl=s.data()?.f||{};hasFl=true;}else if(s.id==="scores"){sc=s.data()?.s||{};hasSc=true;}else if(s.id==="daily"){dy=s.data()?.d||{};hasDy=true;}}
+        const d={};let fl={},hasFl=false,lv={},hasLv=false,sc={},hasSc=false,dy={},hasDy=false;const ex=new Set();
+        for(const s of snap.docs){if(s.id.startsWith("h-")){d[s.id.slice(2)]=s.data()?.h||{};ex.add(s.id.slice(2));}else if(s.id==="flags"){fl=s.data()?.f||{};hasFl=true;}else if(s.id==="levels"){lv=s.data()?.l||{};hasLv=true;}else if(s.id==="scores"){sc=s.data()?.s||{};hasSc=true;}else if(s.id==="daily"){dy=s.data()?.d||{};hasDy=true;}}
         for(const[ek,m]of Object.entries(this.pending.h))d[ek]={...(d[ek]||{}),...m};   // 未送信の変更を上に重ねる
-        this.docs=d;this.flags={...fl,...this.pending.f};this.flagDoc=hasFl;this.scores={...sc,...this.pending.s};this.scoreDoc=hasSc;this.daily={...dy,...this.pending.d};this.dailyDoc=hasDy;this.exists=ex;
+        this.docs=d;this.flags={...fl,...this.pending.f};this.flagDoc=hasFl;this.levels={...lv,...this.pending.l};this.levelDoc=hasLv;this.scores={...sc,...this.pending.s};this.scoreDoc=hasSc;this.daily={...dy,...this.pending.d};this.dailyDoc=hasDy;this.exists=ex;
         this.loaded=true;setNote(label);
         if(first&&!snap.metadata.fromCache){first=false;this._ready();if(this.hasPending())this.flush();}  // 前回送れなかった分
         if(!quiz||quiz.done)render();
       },e=>{clearTimeout(timer);this.loaded=true;this._ready();setNote("履歴の保存先エラー（"+e.code+"）");render();});
-    }else{this.mode="local";this.docs=lsGet("fp1.hist",{});this.flags=lsGet("fp1.flags",{});this.scores=lsGet("fp1.scores",{});this.daily=lsGet("fp1.daily",{});this.loaded=true;
+    }else{this.mode="local";this.docs=lsGet("fp1.hist",{});this.flags=lsGet("fp1.flags",{});this.levels=lsGet("fp1.levels",{});this.scores=lsGet("fp1.scores",{});this.daily=lsGet("fp1.daily",{});this.loaded=true;
       setNote(IS_PWA&&window.FP1_FIREBASE?"ログインしていません（この端末にのみ保存）":"履歴はこのブラウザにのみ保存");this._ready();render();}
   },
   get(id){return this.docs[id.slice(0,6)]?.[id]||[];},
-  exportData(){return{app:"fp1",v:1,exportedAt:new Date().toISOString(),h:this.docs,f:this.flags,s:this.scores,d:this.daily};},
-  async importData(o){   // 同じ肢の履歴は時刻で重複を除いて合わせ、直近10回を残す。フラグは取り込む側の値で上書き
+  exportData(){return{app:"fp1",v:1,exportedAt:new Date().toISOString(),h:this.docs,f:this.flags,l:this.levels,s:this.scores,d:this.daily};},
+  async importData(o){   // 同じ肢の履歴は時刻で重複を除いて合わせ、直近10回を残す。フラグ（理解度）は取り込む側の値で上書き
     if(!o||o.app!=="fp1"||typeof o.h!=="object")throw new Error("形式が違います");
     let n=0;
     for(const[ek,m]of Object.entries(o.h||{})){if(!/^\d{6}$/.test(ek)||typeof m!=="object")continue;
@@ -325,6 +326,7 @@ const Hist={mode:"none",docs:{},flags:{},flagDoc:false,scores:{},scoreDoc:false,
         this.docs[ek]={...(this.docs[ek]||{}),[id]:all};
         if(this.mode==="db")(this.pending.h[ek]=this.pending.h[ek]||{})[id]=all;n++;}}
     for(const[id,v]of Object.entries(o.f||{})){if(!hasItem(id)||(v!==0&&v!==1))continue;this.flags={...this.flags,[id]:v};if(this.mode==="db")this.pending.f[id]=v;}
+    for(const[id,v]of Object.entries(o.l||{})){if(!hasItem(id)||![0,1,2,3].includes(v))continue;this.levels={...this.levels,[id]:v};if(this.mode==="db")this.pending.l[id]=v;}
     for(const[ek,arr]of Object.entries(o.s||{})){if(!/^\d{6}$/.test(ek)||!Array.isArray(arr))continue;   // 得点も時刻で重複を除いて直近10回
       const seen=new Set(),all=[...(this.scores[ek]||[]),...arr].filter(x=>x&&typeof x.c==="number"&&typeof x.n==="number"&&typeof x.t==="number")
         .sort((a,b)=>a.t-b.t).filter(x=>{if(seen.has(x.t))return false;seen.add(x.t);return true;}).slice(-SCORE_MAX);
@@ -333,9 +335,9 @@ const Hist={mode:"none",docs:{},flags:{},flagDoc:false,scores:{},scoreDoc:false,
       const cur=this.daily[day]||{},nv={...cur};
       for(const m of["l","p"]){const n=+v[m]||0,o2=+v[m+"o"]||0;if(n>(+cur[m]||0)){nv[m]=n;nv[m+"o"]=Math.min(o2,n);}}
       this.daily={...this.daily,[day]:nv};if(this.mode==="db")this.pending.d[day]=nv;}
-    if(this.mode==="db"){this.savePending();await this.flush();}else{lsSet("fp1.hist",this.docs);lsSet("fp1.flags",this.flags);lsSet("fp1.scores",this.scores);lsSet("fp1.daily",this.daily);}
+    if(this.mode==="db"){this.savePending();await this.flush();}else{lsSet("fp1.hist",this.docs);lsSet("fp1.flags",this.flags);lsSet("fp1.levels",this.levels);lsSet("fp1.scores",this.scores);lsSet("fp1.daily",this.daily);}
     return n;},
-  hasPending(){return Object.keys(this.pending.h).length>0||Object.keys(this.pending.f).length>0||Object.keys(this.pending.s||{}).length>0||Object.keys(this.pending.d||{}).length>0;},
+  hasPending(){return Object.keys(this.pending.h).length>0||Object.keys(this.pending.f).length>0||Object.keys(this.pending.l||{}).length>0||Object.keys(this.pending.s||{}).length>0||Object.keys(this.pending.d||{}).length>0;},
   addScore(ek,c,n){   // 1回分を解き終えたときの得点。通信しない（次の flush で送る）
     const arr=[...(this.scores[ek]||[]),{c,n,t:Math.floor(Date.now()/1000)}].slice(-SCORE_MAX);
     this.scores={...this.scores,[ek]:arr};
@@ -348,17 +350,18 @@ const Hist={mode:"none",docs:{},flags:{},flagDoc:false,scores:{},scoreDoc:false,
     const nv={...cur,[m]:(+cur[m]||0)+1,[m+"o"]:(+cur[m+"o"]||0)+(ok?1:0)};this.daily={...this.daily,[day]:nv};
     if(this.mode==="db"){(this.pending.h[ek]=this.pending.h[ek]||{})[id]=arr;this.pending.d[day]=nv;this.savePending();}
     else{lsSet("fp1.hist",this.docs);lsSet("fp1.daily",this.daily);}},
-  flagged(id){return this.flags[id]!==0;},  // 初期状態はフラグあり。外した肢だけ 0 を記録
-  toggleFlag(id){   // 通信しない
-    const v=this.flagged(id)?0:1;this.flags={...this.flags,[id]:v};
-    if(this.mode==="db"){this.pending.f[id]=v;this.savePending();}
-    else lsSet("fp1.flags",this.flags);
+  // フラグ＝理解度 0〜3（2026-12-14 から）。levels に記録が無い肢は、旧フラグから決める（フラグあり＝3・外した肢＝2）。旧 flags の記録は変えない
+  level(id){const v=this.levels[id];if(v===0||v===1||v===2||v===3)return v;return this.flags[id]===0?2:3;},
+  setLevel(id,v){   // 通信しない
+    this.levels={...this.levels,[id]:v};
+    if(this.mode==="db"){this.pending.l[id]=v;this.savePending();}
+    else lsSet("fp1.levels",this.levels);
     return v;},
   async flush(){   // ためた変更をまとめて書き込む（変更のあった記録だけ。履歴は試験回ごと、フラグは1つの記録）
     if(this.mode!=="db"||this.flushing||!this.hasPending())return;
     this.flushing=true;
-    const snapH=this.pending.h,snapF=this.pending.f,snapS=this.pending.s||{},snapD=this.pending.d||{};this.pending={h:{},f:{},s:{},d:{}};this.savePending();
-    const failH={};let failF=null,failS=null,failD=null;
+    const snapH=this.pending.h,snapF=this.pending.f,snapL=this.pending.l||{},snapS=this.pending.s||{},snapD=this.pending.d||{};this.pending={h:{},f:{},l:{},s:{},d:{}};this.savePending();
+    const failH={};let failF=null,failL=null,failS=null,failD=null;
     for(const[ek,m]of Object.entries(snapH)){
       try{const ref=this.col.doc("h-"+ek);
         if(this.exists.has(ek))await ref.update({h:m});else{await ref.set({h:this.docs[ek]||m});this.exists.add(ek);}}
@@ -367,6 +370,10 @@ const Hist={mode:"none",docs:{},flags:{},flagDoc:false,scores:{},scoreDoc:false,
       try{const ref=this.col.doc("flags");
         if(this.flagDoc)await ref.update({f:snapF});else{await ref.set({f:this.flags});this.flagDoc=true;}}
       catch(e){failF=snapF;}}
+    if(Object.keys(snapL).length){
+      try{const ref=this.col.doc("levels");
+        if(this.levelDoc)await ref.update({l:snapL});else{await ref.set({l:this.levels});this.levelDoc=true;}}
+      catch(e){failL=snapL;}}
     if(Object.keys(snapS).length){
       try{const ref=this.col.doc("scores");
         if(this.scoreDoc)await ref.update({s:snapS});else{await ref.set({s:this.scores});this.scoreDoc=true;}}
@@ -375,15 +382,16 @@ const Hist={mode:"none",docs:{},flags:{},flagDoc:false,scores:{},scoreDoc:false,
       try{const ref=this.col.doc("daily");
         if(this.dailyDoc)await ref.update({d:snapD});else{await ref.set({d:this.daily});this.dailyDoc=true;}}
       catch(e){failD=snapD;}}
-    if(Object.keys(failH).length||failF||failS||failD){   // 失敗分は戻して次の機会に再送
+    if(Object.keys(failH).length||failF||failL||failS||failD){   // 失敗分は戻して次の機会に再送
       for(const[ek,m]of Object.entries(failH))this.pending.h[ek]={...m,...(this.pending.h[ek]||{})};
       if(failF)this.pending.f={...failF,...this.pending.f};
+      if(failL)this.pending.l={...failL,...this.pending.l};
       if(failS)this.pending.s={...failS,...this.pending.s};
       if(failD)this.pending.d={...failD,...this.pending.d};
       this.savePending();toast("履歴を保存できませんでした。次の操作のときに再送します");}
     this.flushing=false;},
   async clearAll(){
-    this.pending={h:{},f:this.pending.f,s:this.pending.s||{},d:this.pending.d||{}};this.savePending();
+    this.pending={h:{},f:this.pending.f,l:this.pending.l||{},s:this.pending.s||{},d:this.pending.d||{}};this.savePending();
     if(this.mode==="db"){for(const ek of Object.keys(this.docs))await this.col.doc("h-"+ek).delete();this.exists=new Set();}
     this.docs={};if(this.mode!=="db")lsSet("fp1.hist",{});}
 };
@@ -465,7 +473,8 @@ function accountPanel(){   // PWA 版で同期が設定済みかつ未ログイ�
     h("button",{class:"btn primary",text:"Google でログイン",onclick:()=>FB.signIn()}));}
 
 /* ---------- 状態 ---------- */
-const F=Object.assign({mode:"limb",order:"random",exams:[],rate:"",last:"",flag:"",type:"",subs:[],count:"20"},lsGet("fp1.filter2",{}));
+const F=Object.assign({mode:"limb",order:"random",exams:[],rate:"",last:"",flag:"",lv:[],type:"",subs:[],count:"20"},lsGet("fp1.filter2",{}));
+if(!Array.isArray(F.lv))F.lv=[];F.flag="";   // 旧フラグ（あり／なし）の絞り込みは使わない
 const saveF=()=>lsSet("fp1.filter2",F);
 let quiz=null;let openCats=lsGet("fp1.open",{});let pendingReset=false;let pendingDiscard=false;
 /* 出題状態はこの端末のブラウザにだけ保存し、「続きから出題する」に使う */
@@ -507,7 +516,7 @@ function filtered(){
   return pool().filter(it=>{
     if(ex.size&&!ex.has(examKey(it)))return false;
     if(sb.size&&!sb.has(it.sub))return false;
-    if(F.flag&&Hist.flagged(it.id)!==(F.flag==="on"))return false;
+    if(F.lv.length&&!F.lv.includes(String(Hist.level(it.id))))return false;
     if(F.type&&!!it.calc!==(F.type==="calc"))return false;
     if(F.rate||F.last){const s=statOf(it.id);
       if(F.rate&&rateBucket(s.rate)!==F.rate)return false;
@@ -557,9 +566,11 @@ function viewDrill(){
   const nCalc=P.filter(it=>it.calc).length;
   const pT=h("div",{class:"panel"},h("div",{class:"panel-head"},h("h2",{text:"問題の種類"}),h("span",{class:"sel num",text:`計算問題 ${nCalc}${U}・計算問題以外 ${P.length-nCalc}${U}`})),radio("type",TYPE_OPTS),
     h("p",{class:"hint",text:isPast()?"計算問題は、金額・利回りなどを計算して答える問題です。":"計算問題は、金額・利回りなどの計算結果が正しいかを答える肢です。"}));
-  const nFlag=P.filter(it=>Hist.flagged(it.id)).length;
-  const pF=h("div",{class:"panel"},h("div",{class:"panel-head"},h("h2",{text:"フラグ"}),h("span",{class:"sel num",text:`フラグ付き ${nFlag}${U}`})),radio("flag",FLAG_OPTS),
-    h("p",{class:"hint",text:`初めはすべての${U}にフラグが付いています。出題中の画面で、覚えた${U}のフラグを外すなどして使ってください。`}));
+  const nLv=[0,0,0,0];for(const it of P)nLv[Hist.level(it.id)]++;
+  const pF=h("div",{class:"panel"},h("div",{class:"panel-head"},h("h2",{text:"フラグ（理解度）"}),h("span",{class:"sel",text:F.lv.length?`フラグ ${[...F.lv].sort().join("・")} を選択中`:"すべて"})),
+    h("div",{class:"chips"},[0,1,2,3].map(n=>h("button",{class:"chip","aria-pressed":String(F.lv.includes(String(n))),onclick:()=>{const k=String(n);
+      F.lv=F.lv.includes(k)?F.lv.filter(x=>x!==k):[...F.lv,k];saveF();render();}},"フラグ "+n,h("span",{class:"cnt num",text:nLv[n]})))),
+    h("p",{class:"hint",text:`出題中の画面の3つのフラグで、${U}ごとの理解度を0〜3で記録できます（n個目を押すとn、塗られている一番右を押すと1つ減ります）。何も選ばなければすべてが対象です。`}));
   const p4=h("div",{class:"panel"},h("h2",{text:"出題数"}),radio("count",[["10","10"+U],["20","20"+U],["50","50"+U],["100","100"+U],["all","全部"]]),
     isPast()?h("div",{class:"row",style:"align-items:flex-start;flex-direction:column;gap:6px"},h("span",{class:"label",text:"出題順"}),radio("order",[["random","ランダム"],["seq","試験回・問題番号順"]])):
     h("p",{class:"hint",text:"出題順はランダムです。"}));
@@ -587,10 +598,12 @@ const PREV_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" wi
 const PAUSE_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
 function iconBtn(svg,label,attrs){const b=h("button",attrs);b.innerHTML=svg;b.append(h("span",{text:label}));return b;}
 const FLAG_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>';
-function flagBtn(id,compact){
-  const on=Hist.flagged(id);
-  const b=h("button",{class:"flagbtn"+(compact?" icon":""),"aria-pressed":String(on),"aria-label":on?"フラグを外す":"フラグを付ける",title:on?"フラグを外す":"フラグを付ける",onclick:()=>{Hist.toggleFlag(id);render();}});
-  b.innerHTML=FLAG_SVG;if(!compact)b.append(on?"フラグ付き":"フラグ");return b;}
+function flagKey(){const g=document.querySelector(".panel .flaggrp");if(!g)return;const id=g.dataset.id;Hist.setLevel(id,(Hist.level(id)+3)%4);render();}   // F キー: 1つ減らす（0 の次は 3）
+function flagBtn(id){   // フラグ3つ＝理解度 0〜3。n個目を押すと n、今と同じ位置を押すと n−1
+  const lv=Hist.level(id);
+  return h("span",{class:"flaggrp","data-id":id,role:"group","aria-label":`フラグ（理解度 ${lv}）`},[1,2,3].map(n=>{
+    const b=h("button",{class:"flagbtn icon","aria-pressed":String(n<=lv),"aria-label":`フラグ ${n}`,title:`フラグ ${lv}（押すと ${n===lv?n-1:n}）`,onclick:()=>{Hist.setLevel(id,n===lv?n-1:n);render();}});
+    b.innerHTML=FLAG_SVG;return b;}));}
 
 /* 解説の **語句** を太字にする（HTMLとしては解釈せず、文字列のまま組み立てる） */
 function rich(str){const out=[];const parts=String(str).split(/\*\*(.+?)\*\*/s);
@@ -621,7 +634,7 @@ function viewQuiz(){
   if(RV)s.append(h("div",{class:"rvnote"},h("b",{text:"前の問題を表示中"}),h("span",{text:"　解答は変更できません。読み終えたら「今の問題に戻る」を押してください。"})));
   const p=h("div",{class:"panel"});
   p.append(h("div",{class:"row"},h("span",{class:"tag",text:`${it.cat} ${CATNAME[it.cat]||""}`}),h("span",{class:"hint",text:SUBNAME[it.sub]||""}),
-    h("span",{class:"qid",style:"margin-left:auto",text:it.id}),flagBtn(it.id,true)));
+    h("span",{class:"qmeta"},h("span",{class:"qid",text:it.id}),flagBtn(it.id))));
   if(PAST){viewPastBody(p,it,picked,RV,passedRV,idx);s.append(p);return s;}
   if(it.stem)p.append(h("p",{class:"stem",text:it.stem}));
   if(it.fig)p.append(h("div",{class:"figwrap"},h("img",{src:it.fig,alt:"問題の図（原本から転載）",loading:"lazy"})));
@@ -641,7 +654,7 @@ function viewQuiz(){
     p.append(h("div",{class:"row"},h("span",{class:"label",text:"直近の履歴"}),histDots(st.arr),h("span",{class:"hint num",text:`${st.ok}/${st.n}`})));
     if(RV)reviewNav(p,idx);
     else p.append(h("div",{class:"row nextrow"},h("button",{class:"btn primary",text:quiz.i+1<quiz.list.length?"次の肢へ":"結果を見る",onclick:next}),h("span",{class:"kbd",text:"Enter で次へ"})));
-  }else p.append(h("span",{class:"kbd",text:"キーボード: O または 1 で○、X または 2 で×、P でパス、F でフラグ"}));
+  }else p.append(h("span",{class:"kbd",text:"キーボード: O または 1 で○、X または 2 で×、P でパス、F でフラグを1つ減らす"}));
   s.append(p);return s;}
 const LABEL_ABC="abcdefgh";
 /* 1回分＝ある試験回の過去問を全問（出題しない問題を除く）出題したとき。得点を記録する */
@@ -662,7 +675,7 @@ function viewPastBody(p,it,picked,RV,passedRV,idx){   // 過去問（4択）：�
   if(passedRV){p.append(h("p",{class:"hint",text:"この問題はパスしました（解説は表示しません）。"}));reviewNav(p,idx);return;}
   if(picked==null){
     p.append(h("div",{class:"row",style:"justify-content:center"},h("button",{class:"btn small qhb",text:"パス",title:"答えずに次へ（履歴に残りません）",onclick:passLimb})));
-    p.append(h("span",{class:"kbd",text:"キーボード: 1〜4 で選択、P でパス、F でフラグ"}));return;}
+    p.append(h("span",{class:"kbd",text:"キーボード: 1〜4 で選択、P でパス、F でフラグを1つ減らす"}));return;}
   const ok=picked===it.answer;
   p.append(h("div",{class:"verdict "+(ok?"ok":"ng"),text:(ok?"正解":"不正解")+`　正解は ${it.answer}`}));
   const st=statOf(it.id);
@@ -716,8 +729,8 @@ document.addEventListener("keydown",e=>{
   if(!quiz||quiz.done||current()!=="drill")return;
   if(e.metaKey||e.ctrlKey||e.altKey)return;
   const k=e.key.toLowerCase();
-  if(quiz.rv!=null){if(e.key==="Enter"||e.key==="Escape"){e.preventDefault();review(-1);}else if(k==="f")document.querySelector(".panel .flagbtn")?.click();return;}
-  if(k==="f"){document.querySelector(".panel .flagbtn")?.click();return;}
+  if(quiz.rv!=null){if(e.key==="Enter"||e.key==="Escape"){e.preventDefault();review(-1);}else if(k==="f")flagKey();return;}
+  if(k==="f"){flagKey();return;}
   if(quiz.picked==null){if(quiz.mode==="past"){if(/^[1-4]$/.test(k))answerPast(+k);else if(k==="p")passLimb();}
     else if(k==="o"||k==="1")answer(true);else if(k==="x"||k==="2")answer(false);else if(k==="p")passLimb();}
   else if(e.key==="Enter"){e.preventDefault();next();}});
@@ -741,11 +754,11 @@ function viewResult(s){
   const wrong=r.filter(x=>!x.ok).map(x=>getItem(x.id)).filter(Boolean);
   if(wrong.length){p.append(h("span",{class:"label",text:"間違えた"+QU}));
     p.append(h("div",{class:"qlist"},wrong.map(it=>h("div",{class:"qitem"},h("div",{class:"t"},h("span",{class:"qid",text:it.id+"　"}),txt(it)),
-      h("div",{class:"row",style:"gap:6px"},h("span",{class:"hint",text:ansTxt(it)}),flagBtn(it.id,true))))));}
+      h("div",{class:"row",style:"gap:6px"},h("span",{class:"hint",text:ansTxt(it)}),flagBtn(it.id))))));}
   const passed=(quiz.passed||[]).map(id=>getItem(id)).filter(Boolean);
   if(passed.length){p.append(h("span",{class:"label",text:"パスした"+QU}));
     p.append(h("div",{class:"qlist"},passed.map(it=>h("div",{class:"qitem"},h("div",{class:"t"},h("span",{class:"qid",text:it.id+"　"}),txt(it)),
-      h("div",{class:"row",style:"gap:6px"},flagBtn(it.id,true))))));}
+      h("div",{class:"row",style:"gap:6px"},flagBtn(it.id))))));}
   p.append(h("div",{class:"row"},
     passed.length&&!quiz.paused?h("button",{class:"btn primary",text:`パスした${passed.length}${QU}を解く`,onclick:()=>startQuiz(shuffle(passed.map(x=>x.id)),quiz.mode)}):null,
     wrong.length&&!quiz.paused?h("button",{class:"btn primary",text:`間違えた${wrong.length}${QU}をもう一度`,onclick:()=>startQuiz(shuffle(wrong.map(x=>x.id)),quiz.mode)}):null,
@@ -801,7 +814,7 @@ function viewStats(){
     h("div",null,h("b",{text:t.done}),h("span",{text:"解いたことのある"+U})),
     h("div",null,h("b",{text:(pct(t.ok,t.n)??"–")+(t.n?"%":"")}),h("span",{text:`正答率（各${U}の直近10回）`})),
     h("div",null,h("b",{text:t.ng}),h("span",{text:"前回不正解"})),
-    h("div",null,h("b",{text:L.filter(it=>Hist.flagged(it.id)).length}),h("span",{text:"フラグ付き"})))));
+    ...[0,1,2,3].map(n=>h("div",null,h("b",{text:L.filter(it=>Hist.level(it.id)===n).length}),h("span",{text:"フラグ "+n}))))));
   s.append(calendarPanel(PAST?"past":"limb",U));
   const tb=h("tbody");
   for(const c of CATS){tb.append(rowCells(`${c.code} ${c.name}`,agg(L.filter(it=>it.cat===c.code)),"main"));
