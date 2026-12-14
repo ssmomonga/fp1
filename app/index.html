@@ -334,6 +334,7 @@ const Hist={mode:"none",docs:{},flags:{},flagDoc:false,levels:{},levelDoc:false,
     for(const[day,v]of Object.entries(o.d||{})){if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!v||typeof v!=="object")continue;   // 日ごとの記録は大きいほうを残す（二重に数えない）
       const cur=this.daily[day]||{},nv={...cur};
       for(const m of["l","p"]){const n=+v[m]||0,o2=+v[m+"o"]||0;if(n>(+cur[m]||0)){nv[m]=n;nv[m+"o"]=Math.min(o2,n);}}
+      for(const m of["fl","fp"])if(cur[m]==null&&typeof v[m]==="number")nv[m]=v[m];   // フラグ総数は、こちらに無い日だけ取り込む
       this.daily={...this.daily,[day]:nv};if(this.mode==="db")this.pending.d[day]=nv;}
     if(this.mode==="db"){this.savePending();await this.flush();}else{lsSet("fp1.hist",this.docs);lsSet("fp1.flags",this.flags);lsSet("fp1.levels",this.levels);lsSet("fp1.scores",this.scores);lsSet("fp1.daily",this.daily);}
     return n;},
@@ -352,6 +353,14 @@ const Hist={mode:"none",docs:{},flags:{},flagDoc:false,levels:{},levelDoc:false,
     else{lsSet("fp1.hist",this.docs);lsSet("fp1.daily",this.daily);}},
   // フラグ＝理解度 0〜3（2026-12-14 から）。levels に記録が無い肢は、旧フラグから決める（フラグあり＝3・外した肢＝2）。旧 flags の記録は変えない
   level(id){const v=this.levels[id];if(v===0||v===1||v===2||v===3)return v;return this.flags[id]===0?2:3;},
+  // 今日のフラグ総数（理解度の合計）を日ごとの記録に残す。fl＝一問一答の肢、fp＝過去問の問題。値が変わったときだけ書く（通信は次の flush）
+  snapFlags(){
+    if(!this.loaded||!ITEMS.length)return;
+    let fl=0,fp=0;for(const it of ITEMS)fl+=this.level(it.id);for(const it of PITEMS)fp+=this.level(it.id);
+    const day=dayKey(new Date()),cur=this.daily[day]||{};
+    if(cur.fl===fl&&(cur.fp===fp||!PITEMS.length))return;
+    const nv={...cur,fl};if(PITEMS.length)nv.fp=fp;this.daily={...this.daily,[day]:nv};
+    if(this.mode==="db"){this.pending.d[day]=nv;this.savePending();}else lsSet("fp1.daily",this.daily);},
   setLevel(id,v){   // 通信しない
     this.levels={...this.levels,[id]:v};
     if(this.mode==="db"){this.pending.l[id]=v;this.savePending();}
@@ -496,6 +505,7 @@ window.addEventListener("hashchange",render);
 function render(){
   const v=current();
   for(const a of document.querySelectorAll("#tabs a")){if(a.dataset.v===v)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");}
+  if(dataState==="ok")Hist.snapFlags();   // 今日のフラグ総数を記録（変わったときだけ）
   const main=document.getElementById("main");main.replaceChildren();
   if(dataState==="loading"||!Hist.loaded){main.append(h("p",{class:"hint",text:"読み込んでいます…"}));return;}
   if(v==="drill"&&quiz){main.append(viewQuiz());return;}
@@ -790,8 +800,16 @@ function calendarPanel(mode,U){
       onclick:()=>{calSel=k;render();}},
       h("span",{class:"cd",text:d}),v&&v.n?h("b",{class:"cn num",text:v.n}):null,v&&v.n?h("span",{class:"cr num",text:`${Math.round(v.ok/v.n*100)}%`}):null));}
   const sv=ds[calSel],sd=new Date(calSel+"T00:00:00");
+  // フラグ総数（その日の最後の値）。前の記録の日との差も出す
+  const fk=mode==="past"?"fp":"fl",fd=Object.keys(Hist.daily||{}).filter(k=>typeof Hist.daily[k]?.[fk]==="number").sort(),fv=k=>Hist.daily[k][fk];
+  const fmtD=k=>{const d=new Date(k+"T00:00:00");return`${d.getMonth()+1}/${d.getDate()}`;},sgn=n=>n>0?"+"+n:n<0?"−"+(-n):"±0";
+  let fTxt="";if(fd.includes(calSel)){const pv=fd.filter(k=>k<calSel).pop();fTxt=`フラグ総数 ${fv(calSel)}`+(pv?`（${fmtD(pv)} より ${sgn(fv(calSel)-fv(pv))}）`:"");}
   const det=h("div",{class:"cal-det"},h("b",{text:`${sd.getMonth()+1}月${sd.getDate()}日（${"日月火水木金土"[sd.getDay()]}）`}),
-    sv&&sv.n?h("span",{class:"num",text:`　解いた数 ${sv.n}${U}・正解 ${sv.ok}・正答率 ${(sv.ok/sv.n*100).toFixed(1)}%`}):h("span",{class:"hint",text:"　記録なし"}));
+    sv&&sv.n?h("span",{class:"num",text:`　解いた数 ${sv.n}${U}・正解 ${sv.ok}・正答率 ${(sv.ok/sv.n*100).toFixed(1)}%`}):h("span",{class:"hint",text:"　記録なし"}),
+    fTxt?h("div",{class:"num",text:fTxt}):null);
+  const mk=`${y}-${String(mo+1).padStart(2,"0")}`,inM=fd.filter(k=>k.startsWith(mk)),before=fd.filter(k=>k<mk+"-01").pop();
+  const fStart=before||inM[0],fEnd=inM[inM.length-1];
+  const fMonth=fEnd?`${mo+1}月のフラグ総数：${fmtD(fEnd)} 時点 ${fv(fEnd)}`+(fStart&&fStart!==fEnd?`（${fmtD(fStart)} の ${fv(fStart)} から ${sgn(fv(fEnd)-fv(fStart))}）`:""):"";
   const nav=(dm)=>{let nm=mo+dm,ny=y;if(nm<0){nm=11;ny--;}if(nm>11){nm=0;ny++;}calYM=[ny,nm];render();};
   const isCur=y===today.getFullYear()&&mo===today.getMonth();
   return h("div",{class:"panel"},
@@ -801,7 +819,8 @@ function calendarPanel(mode,U){
         h("button",{class:"btn small","aria-label":"次の月",text:"›",disabled:isCur,onclick:()=>nav(1)}))),
     g,det,
     h("p",{class:"hint num",text:`${mo+1}月の合計：学習した日 ${md}日・解いた数 ${mn}${U}・正解 ${mok}・正答率 ${mn?(mok/mn*100).toFixed(1)+"%":"–"}`}),
-    h("p",{class:"hint",text:`マスの数字は解いた${U}数と正答率です。日付はこの端末の時計によります。パスは数えません。日ごとの記録を始める前（2026年12月12日まで）の日は、各${U}の直近10回の解答履歴から数えているため、少なく出ることがあります。`}));}
+    fMonth?h("p",{class:"hint num",text:fMonth}):null,
+    h("p",{class:"hint",text:`マスの数字は解いた${U}数と正答率です。日付はこの端末の時計によります。パスは数えません。フラグ総数は、各${U}のフラグの数（理解度 0〜3）の合計で、その日の最後の値です（2026年12月14日から記録）。日ごとの記録を始める前（2026年12月12日まで）の日は、各${U}の直近10回の解答履歴から数えているため、少なく出ることがあります。`}));}
 function viewStats(){
   const s=h("section",{class:"view"});
   if(!ITEMS.length){s.append(emptyState());return s;}
@@ -814,6 +833,7 @@ function viewStats(){
     h("div",null,h("b",{text:t.done}),h("span",{text:"解いたことのある"+U})),
     h("div",null,h("b",{text:(pct(t.ok,t.n)??"–")+(t.n?"%":"")}),h("span",{text:`正答率（各${U}の直近10回）`})),
     h("div",null,h("b",{text:t.ng}),h("span",{text:"前回不正解"})),
+    h("div",null,h("b",{text:L.reduce((a,it)=>a+Hist.level(it.id),0)}),h("span",{text:`フラグ総数（最大 ${L.length*3}）`})),
     ...[0,1,2,3].map(n=>h("div",null,h("b",{text:L.filter(it=>Hist.level(it.id)===n).length}),h("span",{text:"フラグ "+n}))))));
   s.append(calendarPanel(PAST?"past":"limb",U));
   const tb=h("tbody");
