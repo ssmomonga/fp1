@@ -141,6 +141,8 @@ section.view{display:flex;flex-direction:column;gap:18px}
 .cal-d.lv3{background:color-mix(in srgb,var(--accent) 36%,var(--sheet))}.cal-d.lv4{background:color-mix(in srgb,var(--accent) 52%,var(--sheet))}
 .cal-d.today{border-color:var(--accent);border-width:2px}.cal-d.sel{outline:2px solid var(--bubble);outline-offset:1px}
 .cal-e{min-height:58px}
+.cal-d .cf{display:inline-flex;align-items:center;gap:1px;font-size:.6rem;color:var(--warn);line-height:1.2;margin-top:auto}
+.cal-d .cf svg{width:9px;height:9px;fill:currentColor;stroke:currentColor;stroke-width:2;flex:none}
 .cal-nav{display:flex;align-items:center;gap:8px;margin-left:auto}
 .cal-det{padding:8px 4px;font-size:.88rem}
 .flagbtn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--sheet);border-radius:99px;padding:4px 12px;cursor:pointer;font-size:.8rem;font-weight:700;color:var(--muted)}
@@ -791,14 +793,15 @@ function calendarPanel(mode,U){
   const g=h("div",{class:"cal"});
   "日月火水木金土".split("").forEach((w,i)=>g.append(h("div",{class:"cal-w"+(i===0?" sun":i===6?" sat":""),text:w})));
   for(let i=0;i<first.getDay();i++)g.append(h("div",{class:"cal-e"}));
-  let mn=0,mok=0,md=0;
+  let mn=0,mok=0,md=0;const fk0=mode==="past"?"fp":"fl";
   for(let d=1;d<=days;d++){const k=dayKey(new Date(y,mo,d)),v=ds[k],wd=(first.getDay()+d-1)%7;
     if(v&&v.n){mn+=v.n;mok+=v.ok;md++;}
     const lv=!v||!v.n?0:v.n<10?1:v.n<30?2:v.n<60?3:4;
     g.append(h("button",{class:`cal-d lv${lv}`+(k===tk?" today":"")+(k===calSel?" sel":"")+(wd===0?" sun":wd===6?" sat":""),
-      "aria-label":`${mo+1}月${d}日 `+(v&&v.n?`${v.n}${U}・正解${v.ok}・正答率${(v.ok/v.n*100).toFixed(1)}%`:"記録なし"),
+      "aria-label":`${mo+1}月${d}日 `+(v&&v.n?`${v.n}${U}・正解${v.ok}・正答率${(v.ok/v.n*100).toFixed(1)}%`:"記録なし")+(typeof Hist.daily[k]?.[fk0]==="number"?`・フラグ総数${Hist.daily[k][fk0]}`:""),
       onclick:()=>{calSel=k;render();}},
-      h("span",{class:"cd",text:d}),v&&v.n?h("b",{class:"cn num",text:v.n}):null,v&&v.n?h("span",{class:"cr num",text:`${Math.round(v.ok/v.n*100)}%`}):null));}
+      h("span",{class:"cd",text:d}),v&&v.n?h("b",{class:"cn num",text:v.n}):null,v&&v.n?h("span",{class:"cr num",text:`${Math.round(v.ok/v.n*100)}%`}):null,
+      typeof Hist.daily[k]?.[fk0]==="number"?(()=>{const e=h("span",{class:"cf num"});e.innerHTML=FLAG_SVG;e.append(String(Hist.daily[k][fk0]));return e;})():null));}
   const sv=ds[calSel],sd=new Date(calSel+"T00:00:00");
   // フラグ総数（その日の最後の値）。前の記録の日との差も出す
   const fk=mode==="past"?"fp":"fl",fd=Object.keys(Hist.daily||{}).filter(k=>typeof Hist.daily[k]?.[fk]==="number").sort(),fv=k=>Hist.daily[k][fk];
@@ -820,7 +823,7 @@ function calendarPanel(mode,U){
     g,det,
     h("p",{class:"hint num",text:`${mo+1}月の合計：学習した日 ${md}日・解いた数 ${mn}${U}・正解 ${mok}・正答率 ${mn?(mok/mn*100).toFixed(1)+"%":"–"}`}),
     fMonth?h("p",{class:"hint num",text:fMonth}):null,
-    h("p",{class:"hint",text:`マスの数字は解いた${U}数と正答率です。日付はこの端末の時計によります。パスは数えません。フラグ総数は、各${U}のフラグの数（理解度 0〜3）の合計で、その日の最後の値です（2026年12月14日から記録）。日ごとの記録を始める前（2026年12月12日まで）の日は、各${U}の直近10回の解答履歴から数えているため、少なく出ることがあります。`}));}
+    h("p",{class:"hint",text:`マスの数字は解いた${U}数と正答率、旗印の数字はその日のフラグ総数です。日付はこの端末の時計によります。パスは数えません。フラグ総数は、各${U}のフラグの数（理解度 0〜3）の合計で、その日の最後の値です（2026年12月14日から記録）。日ごとの記録を始める前（2026年12月12日まで）の日は、各${U}の直近10回の解答履歴から数えているため、少なく出ることがあります。`}));}
 function viewStats(){
   const s=h("section",{class:"view"});
   if(!ITEMS.length){s.append(emptyState());return s;}
