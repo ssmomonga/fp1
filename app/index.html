@@ -246,8 +246,6 @@ const CATS=[
 const SUBNAME=Object.fromEntries(CATS.flatMap(c=>c.subs));
 const CATNAME=Object.fromEntries(CATS.map(c=>[c.code,c.name]));
 const ROUND_MONTH={1:"5月",2:"9月",3:"1月"};
-const RATE_OPTS=[["","指定なし"],["0","0〜25%"],["25","25〜50%"],["50","50〜75%"],["75","75〜100%"]];
-const LAST_OPTS=[["","指定なし"],["ok","前回正解"],["ng","前回不正解"]];
 const TYPE_OPTS=[["","指定なし"],["text","計算問題以外"],["calc","計算問題"]];
 const HIST_MAX=10;
 
@@ -428,6 +426,15 @@ function dailyStats(mode){
     for(const x of arr){if(!Array.isArray(x))continue;const k=dayKey(new Date(x[1]*1000));const o=out[k]||(out[k]={n:0,ok:0});o.n++;o.ok+=x[0]?1:0;}}
   for(const[k,v]of Object.entries(Hist.daily||{})){const n=+v?.[m]||0;if(n&&n>=(out[k]?.n||0))out[k]={n,ok:+v[m+"o"]||0};}
   return out;}
+/* 苦手度（0〜1）。直近10回の誤答率（新しい解答ほど重い。1つ前ごとに重み0.75倍）を 0.6、フラグの数（0〜3）を 0.4 の割合で合わせる。
+   解答が少ない肢は誤答率を0.5に寄せる（1回だけの結果で極端にならないように）。まだ解いていない肢は誤答率0.5 */
+function weakness(id){
+  const a=Hist.get(id),n=a.length;let e=0.5;
+  if(n){let ws=0,we=0;a.forEach((x,i)=>{const w=Math.pow(0.75,n-1-i);ws+=w;we+=w*(x[0]?0:1);});const c=Math.min(1,n/3);e=(we/ws)*c+0.5*(1-c);}
+  return 0.6*e+0.4*Hist.level(id)/3;}
+/* 苦手度で重み付けした無作為抽出（重み＝0.05＋苦手度²。重複なし）。選ばれやすいものほど前に並ぶ */
+function weakPick(list,n){
+  return list.map(it=>{const w=0.05+weakness(it.id)**2;return{it,k:Math.log(Math.random())/w};}).sort((a,b)=>b.k-a.k).slice(0,n).map(x=>x.it);}
 function rateBucket(r){if(r==null)return null;return r<25?"0":r<50?"25":r<75?"50":"75";}
 
 /* ---------- PWA 版（GitHub Pages で公開）用 ---------- */
@@ -492,8 +499,8 @@ function accountPanel(){   // PWA 版で同期が設定済みかつ未ログイ�
     h("button",{class:"btn primary",text:"Google でログイン",onclick:()=>FB.signIn()}));}
 
 /* ---------- 状態 ---------- */
-const F=Object.assign({mode:"limb",order:"random",exams:[],rate:"",last:"",flag:"",lv:[],type:"",subs:[],count:"20"},lsGet("fp1.filter2",{}));
-if(!Array.isArray(F.lv))F.lv=[];F.flag="";   // 旧フラグ（あり／なし）の絞り込みは使わない
+const F=Object.assign({mode:"limb",order:"random",exams:[],rate:"",last:"",flag:"",lv:[],pick:"random",type:"",subs:[],count:"20"},lsGet("fp1.filter2",{}));
+if(!Array.isArray(F.lv))F.lv=[];F.flag="";F.rate="";F.last="";if(F.pick!=="weak")F.pick="random";   // 正答率・前回の絞り込みは 2026-12-15 に廃止   // 旧フラグ（あり／なし）の絞り込みは使わない
 const saveF=()=>lsSet("fp1.filter2",F);
 let quiz=null;let openCats=lsGet("fp1.open",{});let pendingReset=false;let pendingInc=false;let pendingDiscard=false;
 /* 出題状態はこの端末のブラウザにだけ保存し、「続きから出題する」に使う */
@@ -538,9 +545,6 @@ function filtered(){
     if(sb.size&&!sb.has(it.sub))return false;
     if(F.lv.length&&!F.lv.includes(String(Hist.level(it.id))))return false;
     if(F.type&&!!it.calc!==(F.type==="calc"))return false;
-    if(F.rate||F.last){const s=statOf(it.id);
-      if(F.rate&&rateBucket(s.rate)!==F.rate)return false;
-      if(F.last&&s.last!==F.last)return false;}
     return true;});}
 function viewDrill(){
   const s=h("section",{class:"view"});
@@ -578,11 +582,6 @@ function viewDrill(){
       h("span",{class:"nm",text:c.name}),h("span",{class:"cnt num",text:(nOn?`${nOn}/${codes.length}分類・`:"")+total+U}),
       h("button",{class:"toggle","aria-expanded":String(!!openCats[c.code]),text:openCats[c.code]?"閉じる":"分類を開く",onclick:()=>{openCats[c.code]=!openCats[c.code];lsSet("fp1.open",openCats);render();}})),body));}
   p2.append(tree,h("p",{class:"hint",text:"丸い記号を押すと、その科目の分類をまとめて選択・解除できます。"}));
-  // 履歴
-  const p3=h("div",{class:"panel"},h("h2",{text:"解答履歴"}),
-    h("div",{class:"row",style:"align-items:flex-start;flex-direction:column;gap:6px"},h("span",{class:"label",text:"直近10回の正答率"}),radio("rate",RATE_OPTS)),
-    h("div",{class:"row",style:"align-items:flex-start;flex-direction:column;gap:6px"},h("span",{class:"label",text:"最後に解いたとき"}),radio("last",LAST_OPTS)),
-    h("p",{class:"hint",text:"正答率は直近10回までの解答から計算します（25%ちょうどは「25〜50%」、100%は「75〜100%」に入ります）。どちらかを指定すると、まだ解いていない"+U+"は対象外になります。"}));
   const nCalc=P.filter(it=>it.calc).length;
   const pT=h("div",{class:"panel"},h("div",{class:"panel-head"},h("h2",{text:"問題の種類"}),h("span",{class:"sel num",text:`計算問題 ${nCalc}${U}・計算問題以外 ${P.length-nCalc}${U}`})),radio("type",TYPE_OPTS),
     h("p",{class:"hint",text:isPast()?"計算問題は、金額・利回りなどを計算して答える問題です。":"計算問題は、金額・利回りなどの計算結果が正しいかを答える肢です。"}));
@@ -591,17 +590,23 @@ function viewDrill(){
     h("div",{class:"chips"},[0,1,2,3].map(n=>h("button",{class:"chip","aria-pressed":String(F.lv.includes(String(n))),onclick:()=>{const k=String(n);
       F.lv=F.lv.includes(k)?F.lv.filter(x=>x!==k):[...F.lv,k];saveF();render();}},"フラグ "+n,h("span",{class:"cnt num",text:nLv[n]})))),
     h("p",{class:"hint",text:`出題中の画面の3つのフラグで、${U}ごとの理解度を0〜3で記録できます（n個目を押すとn、塗られている一番右を押すと1つ減ります）。何も選ばなければすべてが対象です。`}));
+  // 苦手問題（2026-12-15）: 苦手度の高い肢ほど選ばれやすくする（高い順に並べるのではなく、選ばれる確率を上げる）
+  const nWeak=filtered().filter(it=>weakness(it.id)>=0.6).length;
+  const p3=h("div",{class:"panel"},h("div",{class:"panel-head"},h("h2",{text:"苦手問題"}),h("span",{class:"sel num",text:`苦手度60以上 ${nWeak}${U}`})),
+    radio("pick",[["random","ランダムに出題"],["weak","苦手問題を優先して出題"]]),
+    h("p",{class:"hint",text:`苦手度（0〜100）は、直近10回の正答率（新しい解答ほど重く数えます）とフラグの数から計算します。「苦手問題を優先」では、絞り込んだ${U}の中から苦手度の高い${U}ほど選ばれやすくなります（高い順にそのまま出すのではなく、低い${U}もときどき混ざります）。まだ解いていない${U}は、正答率を50%とみなします。`}));
   const p4=h("div",{class:"panel"},h("h2",{text:"出題数"}),radio("count",[["10","10"+U],["20","20"+U],["50","50"+U],["100","100"+U],["all","全部"]]),
+    F.pick==="weak"?h("p",{class:"hint",text:"苦手問題を優先するときは、選ばれやすい"+U+"から順に出題します。"}):
     isPast()?h("div",{class:"row",style:"align-items:flex-start;flex-direction:column;gap:6px"},h("span",{class:"label",text:"出題順"}),radio("order",[["random","ランダム"],["seq","試験回・問題番号順"]])):
     h("p",{class:"hint",text:"出題順はランダムです。"}));
   const list=filtered();const n=F.count==="all"?list.length:Math.min(list.length,+F.count);
-  const ordered=()=>isPast()&&F.order==="seq"?list.slice().sort((a,b)=>examKey(a).localeCompare(examKey(b))||a.q-b.q).slice(0,n):shuffle(list).slice(0,n);
+  const ordered=()=>F.pick==="weak"?weakPick(list,n):isPast()&&F.order==="seq"?list.slice().sort((a,b)=>examKey(a).localeCompare(examKey(b))||a.q-b.q).slice(0,n):shuffle(list).slice(0,n);
   const bar=h("div",{class:"start-bar"},
     h("button",{class:"btn primary",disabled:!n,text:n?`${n}${U}を解く`:`条件に合う${U}がありません`,onclick:()=>{
       startQuiz(ordered().map(x=>x.id),F.mode);}}),
     h("span",{class:"avail",text:`条件に合う${U} ${list.length} / ${P.length}`}),
     loadSession()?h("span",{class:"hint",style:"width:100%",text:"新しく解き始めると、中断中の出題は破棄されます。"}):null);
-  s.append(...[accountPanel(),resumePanel(),homeBanner(),pM,pE,p1,p2,pT,p3,pF,p4,bar].filter(Boolean));return s;}
+  s.append(...[accountPanel(),resumePanel(),homeBanner(),pM,pE,p1,p2,pT,pF,p3,p4,bar].filter(Boolean));return s;}
 function resumePanel(){
   const ss=loadSession();if(!ss)return null;
   const okN=ss.results.filter(r=>r.ok).length;
