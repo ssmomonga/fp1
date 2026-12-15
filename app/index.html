@@ -124,6 +124,8 @@ section.view{display:flex;flex-direction:column;gap:18px}
 .hist i.o{background:transparent} .hist i.x{background:var(--ink)}
 .resume{flex-direction:row;align-items:center;gap:10px;flex-wrap:wrap;border-color:var(--accent);background:var(--accent-soft)}
 .resume .msg{flex:1;min-width:13em;font-size:.9rem}
+.resume .rsm{width:100%;display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px solid var(--line)}
+.resume .rsm-t{font-size:.86rem}
 .kbd{font-family:var(--f-mono);font-size:.72rem;color:var(--muted)}
 .nextrow .btn{flex:1 1 100%;width:100%;justify-content:center}
 .nextrow .kbd{flex-basis:100%;text-align:center}
@@ -502,18 +504,30 @@ function accountPanel(){   // PWA 版で同期が設定済みかつ未ログイ�
 const F=Object.assign({mode:"limb",order:"random",exams:[],rate:"",last:"",flag:"",lv:[],pick:"random",type:"",subs:[],count:"20"},lsGet("fp1.filter2",{}));
 if(!Array.isArray(F.lv))F.lv=[];F.flag="";F.rate="";F.last="";if(F.pick!=="weak")F.pick="random";   // 正答率・前回の絞り込みは 2026-12-15 に廃止   // 旧フラグ（あり／なし）の絞り込みは使わない
 const saveF=()=>lsSet("fp1.filter2",F);
-let quiz=null;let openCats=lsGet("fp1.open",{});let pendingReset=false;let pendingInc=false;let pendingDiscard=false;
+let quiz=null;let openCats=lsGet("fp1.open",{});let pendingReset=false;let pendingInc=false;let pendingDiscard=null;   // 破棄の確認中の中断データの sid
 /* 出題状態はこの端末のブラウザにだけ保存し、「続きから出題する」に使う */
-const SKEY="fp1.session";
-function saveSession(){if(!quiz||quiz.done)return;lsSet(SKEY,{mode:quiz.mode||"limb",exam:quiz.exam||null,list:quiz.list,i:quiz.i,picked:quiz.picked,results:quiz.results,passed:quiz.passed||[],savedAt:Date.now()});}
-function clearSession(){try{localStorage.removeItem(SKEY);}catch{}}
-function loadSession(){
-  const s=lsGet(SKEY,null);
+/* 中断中の出題は端末内に最大3つ（2026-12-16）。fp1.sessions＝[{sid,mode,exam,list,i,picked,results,passed,savedAt},…]。
+   4つ目を始めると、いちばん古く保存されたものを破棄する。旧形式の fp1.session（1つだけ）は初回に移す */
+const SKEY="fp1.sessions",SMAX=3;
+function rawSessions(){
+  let a=lsGet(SKEY,null);
+  if(!Array.isArray(a)){a=[];const old=lsGet("fp1.session",null);if(old&&typeof old==="object"){a.push({...old,sid:"s"+(old.savedAt||Date.now())});}
+    lsSet(SKEY,a);try{localStorage.removeItem("fp1.session");}catch{}}
+  return a.filter(x=>x&&typeof x==="object"&&x.sid);}
+function saveSession(){if(!quiz||quiz.done)return;
+  if(!quiz.sid)quiz.sid="s"+Date.now()+Math.random().toString(36).slice(2,6);
+  const rec={sid:quiz.sid,mode:quiz.mode||"limb",exam:quiz.exam||null,list:quiz.list,i:quiz.i,picked:quiz.picked,results:quiz.results,passed:quiz.passed||[],savedAt:Date.now()};
+  const a=[rec,...rawSessions().filter(x=>x.sid!==quiz.sid)].sort((x,y)=>(y.savedAt||0)-(x.savedAt||0)).slice(0,SMAX);
+  lsSet(SKEY,a);}
+function clearSession(sid){if(!sid)return;lsSet(SKEY,rawSessions().filter(x=>x.sid!==sid));}
+function normSession(s){
   if(!s||!Array.isArray(s.list)||!Array.isArray(s.results)||typeof s.i!=="number")return null;
   let i=s.i;if(s.picked!=null)i++;           // 解答直後に閉じた場合は次の肢から
   if(i>=s.list.length||!s.list.slice(i).some(id=>hasItem(id)))return null;
-  return{mode:s.mode==="past"?"past":"limb",exam:typeof s.exam==="string"?s.exam:null,list:s.list,i,picked:null,results:s.results.filter(r=>r&&hasItem(r.id)),passed:(Array.isArray(s.passed)?s.passed:[]).filter(id=>hasItem(id)),savedAt:s.savedAt};}
-function startQuiz(ids,mode){Hist.flush();quiz={mode:mode||"limb",exam:fullExamOf(ids,mode),list:ids,i:0,picked:null,results:[],passed:[]};pendingDiscard=false;saveSession();render();window.scrollTo(0,0);}
+  return{sid:s.sid,mode:s.mode==="past"?"past":"limb",exam:typeof s.exam==="string"?s.exam:null,list:s.list,i,picked:null,results:s.results.filter(r=>r&&hasItem(r.id)),passed:(Array.isArray(s.passed)?s.passed:[]).filter(id=>hasItem(id)),savedAt:s.savedAt};}
+function loadSessions(){return rawSessions().map(normSession).filter(Boolean).sort((x,y)=>(y.savedAt||0)-(x.savedAt||0));}
+const fmtWhen=t=>{try{const d=new Date(t);return`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;}catch{return"";}};
+function startQuiz(ids,mode){Hist.flush();quiz={mode:mode||"limb",exam:fullExamOf(ids,mode),list:ids,i:0,picked:null,results:[],passed:[]};pendingDiscard=null;saveSession();render();window.scrollTo(0,0);}
 
 /* ---------- ルーティング ---------- */
 const VIEWS=["drill","stats","about"];
@@ -605,19 +619,21 @@ function viewDrill(){
     h("button",{class:"btn primary",disabled:!n,text:n?`${n}${U}を解く`:`条件に合う${U}がありません`,onclick:()=>{
       startQuiz(ordered().map(x=>x.id),F.mode);}}),
     h("span",{class:"avail",text:`条件に合う${U} ${list.length} / ${P.length}`}),
-    loadSession()?h("span",{class:"hint",style:"width:100%",text:"新しく解き始めると、中断中の出題は破棄されます。"}):null);
+    (()=>{const ss=loadSessions();if(ss.length<SMAX)return null;
+      return h("span",{class:"hint",style:"width:100%",text:`新しく解き始めると、いちばん古い中断（${fmtWhen(ss[ss.length-1].savedAt)}）は破棄されます（中断は${SMAX}つまで）。`});})());
   s.append(...[accountPanel(),resumePanel(),homeBanner(),pM,pE,p1,p2,pT,pF,p3,p4,bar].filter(Boolean));return s;}
 function resumePanel(){
-  const ss=loadSession();if(!ss)return null;
-  const okN=ss.results.filter(r=>r.ok).length;
-  let when="";try{const d=new Date(ss.savedAt);when=`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")} に中断・`;}catch{}
-  const p=h("div",{class:"panel resume"},
-    h("span",{class:"msg"},h("b",{text:"中断中の出題があります　"}),h("span",{class:"num",text:`${ss.mode==="past"?(ss.exam?examLabel(ss.exam)+"を通して・":"過去問・"):"一問一答・"}${when}${ss.i+1}／${ss.list.length}問目から（正解 ${okN} / ${ss.results.length}問${ss.passed.length?`・パス ${ss.passed.length}問`:""}）`})));
-  if(pendingDiscard)p.append(h("span",{style:"font-size:.85rem",text:"中断中の出題を破棄しますか？"}),
-    h("button",{class:"btn small danger",text:"破棄する",onclick:()=>{clearSession();pendingDiscard=false;toast("中断中の出題を破棄しました");render();}}),
-    h("button",{class:"btn small",text:"やめる",onclick:()=>{pendingDiscard=false;render();}}));
-  else p.append(h("button",{class:"btn primary",text:"続きから出題する",onclick:()=>{quiz=ss;saveSession();render();window.scrollTo(0,0);}}),
-    h("button",{class:"btn small",text:"破棄する",onclick:()=>{pendingDiscard=true;render();}}));
+  const list=loadSessions();if(!list.length)return null;
+  const p=h("div",{class:"panel resume"},h("span",{class:"msg"},h("b",{text:`中断中の出題（${list.length}／${SMAX}）`})));
+  list.forEach((ss,k)=>{
+    const okN=ss.results.filter(r=>r.ok).length;
+    const row=h("div",{class:"rsm"},h("span",{class:"num rsm-t",text:`${ss.mode==="past"?(ss.exam?examLabel(ss.exam)+"を通して・":"過去問・"):"一問一答・"}${fmtWhen(ss.savedAt)} に中断・${ss.i+1}／${ss.list.length}問目から（正解 ${okN} / ${ss.results.length}問${ss.passed.length?`・パス ${ss.passed.length}問`:""}）`}));
+    if(pendingDiscard===ss.sid)row.append(h("div",{class:"row"},h("span",{style:"font-size:.85rem",text:"この中断を破棄しますか？"}),
+      h("button",{class:"btn small danger",text:"破棄する",onclick:()=>{clearSession(ss.sid);pendingDiscard=null;toast("中断中の出題を破棄しました");render();}}),
+      h("button",{class:"btn small",text:"やめる",onclick:()=>{pendingDiscard=null;render();}})));
+    else row.append(h("div",{class:"row"},h("button",{class:k===0?"btn primary small":"btn small",text:"続きから出題する",onclick:()=>{quiz=ss;saveSession();render();window.scrollTo(0,0);}}),
+      h("button",{class:"btn small",text:"破棄する",onclick:()=>{pendingDiscard=ss.sid;render();}})));
+    p.append(row);});
   return p;}
 const PREV_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="2.6" height="14" rx=".6"/><path d="M19 5.6v12.8a.8.8 0 0 1-1.2.7L8.6 12.7a.8.8 0 0 1 0-1.4l9.2-6.4a.8.8 0 0 1 1.2.7z"/></svg>';
 const PAUSE_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
@@ -747,7 +763,7 @@ async function answer(v){
   render();}
 function passLimb(){if(quiz.picked!=null)return;(quiz.passed=quiz.passed||[]).push(quiz.list[quiz.i]);next();}  // 履歴には記録しない
 function next(){Hist.flush();quiz.rv=null;quiz.i++;quiz.picked=null;
-  if(quiz.i>=quiz.list.length){quiz.done=true;clearSession();
+  if(quiz.i>=quiz.list.length){quiz.done=true;clearSession(quiz.sid);
     if(quiz.exam&&!quiz.score){   // 1回分を解き終えたら得点を記録（パスは不正解として数える）
       const ids=new Set(quiz.list),c=quiz.results.filter(r=>r.ok&&ids.has(r.id)).length;
       quiz.score={c,n:quiz.list.length};Hist.addScore(quiz.exam,c,quiz.list.length);Hist.flush();}}
