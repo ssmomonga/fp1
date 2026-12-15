@@ -404,7 +404,15 @@ const Hist={mode:"none",docs:{},flags:{},flagDoc:false,levels:{},levelDoc:false,
   async clearAll(){
     this.pending={h:{},f:this.pending.f,l:this.pending.l||{},s:this.pending.s||{},d:this.pending.d||{}};this.savePending();
     if(this.mode==="db"){for(const ek of Object.keys(this.docs))await this.col.doc("h-"+ek).delete();this.exists=new Set();}
-    this.docs={};if(this.mode!=="db")lsSet("fp1.hist",{});}
+    this.docs={};if(this.mode!=="db")lsSet("fp1.hist",{});
+    await this.setAllLevels(()=>3);},   // フラグ（理解度）も初期状態（すべて 3）に戻す（2026-12-15）
+  async setAllLevels(fn){   // 一問一答の全肢と過去問の全問題のフラグを fn(今の値) にして、すぐ書き込む
+    const nv={...this.levels};let n=0;
+    for(const it of[...ITEMS,...PITEMS]){const cur=this.level(it.id),v=Math.max(0,Math.min(3,fn(cur)));
+      if(this.levels[it.id]!==v){nv[it.id]=v;if(this.mode==="db")this.pending.l[it.id]=v;n++;}}
+    this.levels=nv;
+    if(this.mode==="db"){this.savePending();await this.flush();}else lsSet("fp1.levels",this.levels);
+    return n;}
 };
 // 画面を閉じる・別アプリに切り替えるときは、未送信分を送っておく（送れなくても次回起動時に送る）
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")Hist.flush();});
@@ -487,7 +495,7 @@ function accountPanel(){   // PWA 版で同期が設定済みかつ未ログイ�
 const F=Object.assign({mode:"limb",order:"random",exams:[],rate:"",last:"",flag:"",lv:[],type:"",subs:[],count:"20"},lsGet("fp1.filter2",{}));
 if(!Array.isArray(F.lv))F.lv=[];F.flag="";   // 旧フラグ（あり／なし）の絞り込みは使わない
 const saveF=()=>lsSet("fp1.filter2",F);
-let quiz=null;let openCats=lsGet("fp1.open",{});let pendingReset=false;let pendingDiscard=false;
+let quiz=null;let openCats=lsGet("fp1.open",{});let pendingReset=false;let pendingInc=false;let pendingDiscard=false;
 /* 出題状態はこの端末のブラウザにだけ保存し、「続きから出題する」に使う */
 const SKEY="fp1.session";
 function saveSession(){if(!quiz||quiz.done)return;lsSet(SKEY,{mode:quiz.mode||"limb",exam:quiz.exam||null,list:quiz.list,i:quiz.i,picked:quiz.picked,results:quiz.results,passed:quiz.passed||[],savedAt:Date.now()});}
@@ -856,12 +864,17 @@ function viewStats(){
       h("p",{class:"hint",text:"点数は1問2点の換算点（100点満点。2024年度第2回は出題しない2問を除く96点満点）。配点は公表されていないため参考値です。「出題」タブの「1回分を通して解く」から解くと記録されます。"})));}
   s.append(h("div",{class:"panel"},h("h2",{text:"試験回別"}),h("div",{class:"table-wrap"},h("table",null,thead("試験回",U),
     h("tbody",null,exams.map(k=>rowCells(examLabel(k),agg(L.filter(it=>examKey(it)===k)))))))));
-  const reset=h("div",{class:"panel"},h("h2",{text:"履歴のリセット"}),h("p",{class:"hint",text:"一問一答と過去問の、すべての解答履歴を消します。フラグは消えません。"}));
-  if(pendingReset)reset.append(h("div",{class:"confirm"},h("span",{text:"解答履歴をすべて消します。元に戻せません。"}),
+  const inc=h("div",{class:"panel"},h("h2",{text:"フラグをすべて +1"}),h("p",{class:"hint",text:"一問一答の全肢と過去問の全問題のフラグを1つずつ増やします（3 のものは 3 のまま）。解答履歴は変わりません。"}));
+  if(pendingInc)inc.append(h("div",{class:"confirm"},h("span",{text:"すべてのフラグを +1 します。元に戻せません。"}),
+    h("button",{class:"btn danger small",text:"+1 する",onclick:async()=>{pendingInc=false;try{await Hist.setAllLevels(v=>v+1);toast("フラグをすべて +1 しました");}catch(e){toast("変更できませんでした（"+(e?.code||"error")+"）");}render();}}),
+    h("button",{class:"btn small",text:"やめる",onclick:()=>{pendingInc=false;render();}})));
+  else inc.append(h("div",null,h("button",{class:"btn small",text:"フラグをすべて +1",onclick:()=>{pendingInc=true;render();}})));
+  const reset=h("div",{class:"panel"},h("h2",{text:"履歴のリセット"}),h("p",{class:"hint",text:"一問一答と過去問の、すべての解答履歴を消し、フラグもすべて 3（初めの状態）に戻します。得点と日ごとの記録は消えません。"}));
+  if(pendingReset)reset.append(h("div",{class:"confirm"},h("span",{text:"解答履歴をすべて消し、フラグをすべて 3 に戻します。元に戻せません。"}),
     h("button",{class:"btn danger small",text:"消去する",onclick:async()=>{pendingReset=false;try{await Hist.clearAll();toast("履歴を消去しました");}catch(e){toast("消去できませんでした（"+(e?.code||"error")+"）");}render();}}),
     h("button",{class:"btn small",text:"やめる",onclick:()=>{pendingReset=false;render();}})));
-  else reset.append(h("div",null,h("button",{class:"btn danger small",text:"解答履歴をリセット",onclick:()=>{pendingReset=true;render();}})));
-  s.append(reset,transferPanel());return s;}
+  else reset.append(h("div",null,h("button",{class:"btn danger small",text:"解答履歴とフラグをリセット",onclick:()=>{pendingReset=true;render();}})));
+  s.append(inc,reset,transferPanel());return s;}
 function transferPanel(){
   const p=h("div",{class:"panel"},h("h2",{text:"履歴とフラグの書き出し・取り込み"}),
     h("p",{class:"hint",text:IS_PWA?"claude.ai 版で書き出した内容をここに貼り付けて「取り込む」と、履歴とフラグをこのアプリ版へ移せます。":"「書き出す」で表示される内容をコピーし、アプリ版（PWA）の「成績」タブで取り込むと、履歴とフラグを移せます。"}));
