@@ -37,7 +37,7 @@ def build(ym):
         if qn not in au: errs.append(f'Q{qn}: 未作成');continue
         A=au[qn];E=ex[qn];off=int(ans[str(qn)]) if ans[str(qn)].isdigit() else None
         if A['sub'] not in SUBS: errs.append(f'Q{qn}: 分類 {A["sub"]} 不明')
-        st=E['stem'];kind='cnt' if 'いくつ' in st else 'calc' if A['type']=='calc' else 'combo' if A['type']=='combo' else 'neg' if '最も不適切' in st else 'pos'
+        st=E['stem'];kind='cnt' if 'いくつ' in st else 'calc' if A['type']=='calc' else 'combo' if A['type']=='combo' else 'neg' if ('最も不適切' in st or 'not' in A['tags']) else 'pos'
         src=E['items'] if kind in('cnt','combo') else E['choices']
         L=A['limbs'];og=lambda l:l.get('orig',l['a']);o=[l['n'] for l in L if og(l)];x=[l['n'] for l in L if not og(l)]
         if [l['n'] for l in L]!=list(range(1,len(L)+1)): errs.append(f'Q{qn}: 肢番号が連番でない')
