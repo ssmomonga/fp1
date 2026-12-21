@@ -117,6 +117,13 @@ section.view{display:flex;flex-direction:column;gap:18px}
 .lexp .lh{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;font-weight:700;font-size:.9rem}
 .lexp .lh .mk{font-family:var(--f-display);font-size:1.05rem}
 .lexp .lst{font-size:.85rem;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.qidbtn{border:1px solid var(--line);background:var(--sheet);border-radius:6px;padding:2px 8px;cursor:pointer;color:var(--bubble);display:inline-flex;align-items:center;gap:4px}
+.qidbtn .car{font-size:.7rem}
+.orig{border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:10px;background:var(--paper)}
+.orig .oh{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;font-weight:700;font-size:.88rem}
+.orig .ostem{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-size:.9rem}
+.orig .pch button{padding:8px 10px;font-size:.9rem}
+.curtag{flex:none;align-self:center;margin-left:auto;font-size:.72rem;font-weight:700;color:var(--sheet);background:var(--bubble);border-radius:99px;padding:1px 8px;white-space:nowrap}
 .lawnote{border:1px solid var(--warn);background:var(--warn-soft);border-radius:8px;padding:10px 12px;font-size:.86rem;white-space:pre-wrap;overflow-wrap:anywhere}
 .lawnote b{color:var(--warn)}
 .hist{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
@@ -504,7 +511,8 @@ function accountPanel(){   // PWA 版で同期が設定済みかつ未ログイ�
 const F=Object.assign({mode:"limb",order:"random",exams:[],rate:"",last:"",flag:"",lv:[],pick:"random",type:"",subs:[],count:"20"},lsGet("fp1.filter2",{}));
 if(!Array.isArray(F.lv))F.lv=[];F.flag="";F.rate="";F.last="";if(F.pick!=="weak")F.pick="random";   // 正答率・前回の絞り込みは 2026-12-15 に廃止   // 旧フラグ（あり／なし）の絞り込みは使わない
 const saveF=()=>lsSet("fp1.filter2",F);
-let quiz=null;let openCats=lsGet("fp1.open",{});let pendingReset=false;let pendingInc=false;let pendingDiscard=null;   // 破棄の確認中の中断データの sid
+let quiz=null;let openCats=lsGet("fp1.open",{});let pendingReset=false;let pendingInc=false;let pendingDiscard=null;let origOpen=null;   // 一問一答で元の過去問を開いている肢の id（保存しない）
+   // 破棄の確認中の中断データの sid
 /* 出題状態はこの端末のブラウザにだけ保存し、「続きから出題する」に使う */
 /* 中断中の出題は端末内に最大3つ（2026-12-16）。fp1.sessions＝[{sid,mode,exam,list,i,picked,results,passed,savedAt},…]。
    4つ目を始めると、いちばん古く保存されたものを破棄する。旧形式の fp1.session（1つだけ）は初回に移す */
@@ -698,7 +706,10 @@ function viewQuiz(){
   if(RV)s.append(h("div",{class:"rvnote"},h("b",{text:"前の問題を表示中"}),h("span",{text:"　解答は変更できません。読み終えたら「今の問題に戻る」を押してください。"})));
   const p=h("div",{class:"panel"});
   p.append(h("div",{class:"row"},h("span",{class:"tag",text:`${it.cat} ${CATNAME[it.cat]||""}`}),h("span",{class:"hint",text:SUBNAME[it.sub]||""}),
-    h("span",{class:"qmeta"},h("span",{class:"qid",text:it.id}),flagBtn(it.id))));
+    h("span",{class:"qmeta"},!PAST&&PBYID&&PBYID.get(it.id.replace(/-\d+$/,""))
+      ?h("button",{class:"qid qidbtn","aria-expanded":String(origOpen===it.id),title:"元の過去問（4択）を表示する",onclick:()=>{origOpen=origOpen===it.id?null:it.id;render();}},h("span",{text:it.id}),h("span",{class:"car",text:origOpen===it.id?"▲":"▼"}))
+      :h("span",{class:"qid",text:it.id}),flagBtn(it.id))));
+  if(!PAST&&origOpen===it.id)origPanel(p,it,picked!=null);
   if(PAST){viewPastBody(p,it,picked,RV,passedRV,idx);s.append(p);return s;}
   if(it.stem)p.append(h("p",{class:"stem",text:it.stem}));
   if(it.fig)p.append(h("div",{class:"figwrap"},h("img",{src:it.fig,alt:"問題の図（原本から転載）",loading:"lazy"})));
@@ -721,6 +732,20 @@ function viewQuiz(){
   }else p.append(h("span",{class:"kbd",text:"キーボード: O または 1 で○、X または 2 で×、P でパス、F でフラグを1つ減らす"}));
   s.append(p);return s;}
 const LABEL_ABC="abcdefgh";
+/* 一問一答の肢から元の過去問（4択）をカード内に開く。公式の正解は肢を解答した後だけ表示（2026-12-21） */
+function origPanel(p,it,answered){
+  const q=PBYID&&PBYID.get(it.id.replace(/-\d+$/,""));if(!q)return;
+  const li=q.limbs.indexOf(it.id),choiceMark=["pos","neg","calc"].includes(q.kind)&&li>=0;
+  const box=h("div",{class:"orig"});
+  box.append(h("div",{class:"oh"},h("span",{text:`元の過去問　${examLabel(q.id.slice(0,6))} 問${q.q}`}),
+    answered?h("span",{class:"hint",text:`正解は ${q.answer}`}):h("span",{class:"hint",text:"正解は肢を解答した後に表示します"})));
+  box.append(h("p",{class:"ostem",text:q.stem}));
+  if(q.fig&&q.fig!==it.fig)box.append(h("div",{class:"figwrap"},h("img",{src:q.fig,alt:"問題の図（原本から転載）",loading:"lazy"})));
+  if(q.items&&q.items.length)box.append(h("ul",{class:"pitems"},q.items.map((t,i)=>h("li",null,h("b",{text:`(${LABEL_ABC[i]})`}),h("span",{text:t}),q.kind==="cnt"&&i===li?h("span",{class:"curtag",text:"この肢"}):null))));
+  box.append(h("ol",{class:"pch"},q.choices.map((c,i)=>{const k=i+1;
+    return h("li",null,h("button",{class:answered&&k===q.answer?"correct":"",disabled:true},h("span",{class:"bub",text:k}),h("span",{class:"txt",text:c}),choiceMark&&i===li?h("span",{class:"curtag",text:"この肢"}):null));})));
+  if(q.kind==="combo")box.append(h("span",{class:"hint",text:"組合せ問題のため、一問一答の肢は選択肢の記述を1つずつ取り出したものです。"}));
+  p.append(box);}
 /* 1回分＝ある試験回の過去問を全問（出題しない問題を除く）出題したとき。得点を記録する */
 function examQuestions(ek){return PITEMS.filter(it=>examKey(it)===ek).sort((a,b)=>a.q-b.q);}
 function fullExamOf(ids,mode){
