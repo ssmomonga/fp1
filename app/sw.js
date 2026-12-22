@@ -1,8 +1,10 @@
 /* FP1級 過去問ドリル サービスワーカー
    同じサイトのファイルは「ネットワーク優先・失敗したらキャッシュ」。オフラインでも前回取得した版で動く。
    Firebase や Google Fonts など他サイトへの通信には関与しない。 */
-const CACHE = "fp1-v7";
-const CORE = ["./", "./index.html", "./questions.json", "./past.json", "./manifest.webmanifest", "./firebase-config.js",
+const CACHE = "fp1-v8";
+const CORE = ["./", "./index.html", "./style.css",
+  "./js/core.js", "./js/store.js", "./js/drill.js", "./js/quiz.js", "./js/stats.js", "./js/about.js",
+  "./questions.json", "./past.json", "./manifest.webmanifest", "./firebase-config.js",
   "./icons/icon-192x192.png", "./icons/icon-512x512.png", "./icons/icon-maskable-512x512.png", "./icons/apple-touch-icon.png",
   "./figs/202403-k46.png", "./figs/202503-k48.png"];
 self.addEventListener("install", e => {
