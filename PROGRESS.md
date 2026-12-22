@@ -117,4 +117,6 @@
 - 2026-12-22: リファクタリング（ユーザー判断「段階的に整理する」。見た目・動きは変えない）
   - 第1段階: 回帰テスト tests/e2e.js（Playwright、15件）をリポジトリに追加。端末保存モードと、claude.ai の db をまねた偽サーバーのモード（まとめ送信・送信失敗時の再送・入れ子の更新）を確認。変更前の版で全件 ok
   - 第2段階: app/index.html（約1,030行）を骨組み＋style.css＋js/ の6ファイル（core・store・drill・quiz・stats・about）に分割。中身は空行以外1行も変えていないことを差分で確認。sw.js の CORE に追加しキャッシュ fp1-v8。回帰テスト全件 ok。Artifact Version 47
-  - 保留: claude.ai 版・PWA 版の実機での動作確認（分割したファイルの読み込み）。次: 第3段階（一問一答と過去問の共通部分をまとめ、詰め込んだ行を読みやすく）→ 第4段階（使っていない処理の削除）
+  - 第2段階の実機確認: ユーザーが claude.ai 版・PWA 版とも動作を確認
+  - 第3段階: 共通部分をまとめて読みやすく。quiz.js（一問一答と過去問の解答後の部分・図・選択肢・(a)(b)(c)・判定・履歴・次へを共通の部品に、解答処理を submitAnswer に一本化）、store.js（flags・levels・scores・daily の同じ処理の繰り返しを SINGLE_DOCS の表で1つに、取り込みの重複除去を mergeByTime に）、drill.js（出題設定の画面をパネルごとの関数に）、stats.js（フラグ+1とリセットの確認を confirmPanel に、カレンダーを整理）、core.js・about.js（詰め込んだ行を分割）。画面の HTML を変更前と27画面で比べて差分0（tests/snapshot.js として保存）、回帰テスト15件 ok、Firebase 用の履歴の変換は新旧の関数を突き合わせて一致。Artifact Version 48
+  - 保留: 実機での動作確認。次: 第4段階（使っていない処理の削除: rateBucket、廃止した絞り込み F.rate・F.last・F.flag の名残など。旧データの移行処理は残す）

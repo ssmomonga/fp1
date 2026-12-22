@@ -3,24 +3,25 @@
 /* ---------- この問題集について ---------- */
 const APP_URL="https://claude.ai/artifact/Dc9MYw4eALmYGxKEGnAjtE";
 const IS_ANDROID=/Android/i.test(navigator.userAgent||"");
+/* 番号付きの手順 */
+const steps=(...items)=>h("ol",{class:"hint",style:"margin:0;padding-left:1.4em;display:flex;flex-direction:column;gap:4px"},items.map(text=>h("li",{text})));
 function copyUrl(){
   const done=()=>toast("URLをコピーしました");
   try{navigator.clipboard.writeText(APP_URL).then(done,()=>selectUrl());}catch{selectUrl();}}
-function selectUrl(){const el=document.getElementById("appUrl");if(!el)return;const r=document.createRange();r.selectNodeContents(el);const s=getSelection();s.removeAllRanges();s.addRange(r);toast("URLを選択しました。長押しでコピーしてください");}
+function selectUrl(){   // コピーできないときは URL を選択して、長押しでコピーしてもらう
+  const el=document.getElementById("appUrl");if(!el)return;
+  const r=document.createRange();r.selectNodeContents(el);
+  const sel=getSelection();sel.removeAllRanges();sel.addRange(r);
+  toast("URLを選択しました。長押しでコピーしてください");}
 function homePanel(){
   return h("div",{class:"panel",id:"home"},h("h2",{text:"スマホのホーム画面に追加する"}),
     h("p",{class:"hint",text:"ホーム画面にアイコンを置くと、アプリのようにすぐ開けます。解答履歴とフラグはアカウントに保存されるので、ホーム画面から開いても同期されます。"}),
     h("div",{class:"row"},h("code",{id:"appUrl",class:"num",style:"font-size:.8rem;overflow-wrap:anywhere;user-select:all",text:APP_URL}),
       h("button",{class:"btn small",text:"URLをコピー",onclick:copyUrl})),
     h("span",{class:"label",text:"Android（Chrome）"}),
-    h("ol",{class:"hint",style:"margin:0;padding-left:1.4em;display:flex;flex-direction:column;gap:4px"},
-      h("li",{text:"Chromeで上のURLを開きます（Claudeアプリの中で見ている場合は、URLをコピーしてChromeに貼り付けてください）。claude.ai にログインした状態にしておきます。"}),
-      h("li",{text:"右上のメニュー（︙）をタップし、「ホーム画面に追加」を選びます。"}),
-      h("li",{text:"名前を「FP1過去問」など分かりやすく変えて「追加」をタップします。"})),
+    steps("Chromeで上のURLを開きます（Claudeアプリの中で見ている場合は、URLをコピーしてChromeに貼り付けてください）。claude.ai にログインした状態にしておきます。","右上のメニュー（︙）をタップし、「ホーム画面に追加」を選びます。","名前を「FP1過去問」など分かりやすく変えて「追加」をタップします。"),
     h("span",{class:"label",text:"iPhone（Safari）"}),
-    h("ol",{class:"hint",style:"margin:0;padding-left:1.4em;display:flex;flex-direction:column;gap:4px"},
-      h("li",{text:"Safariで上のURLを開き、下の共有ボタンをタップします。"}),
-      h("li",{text:"「ホーム画面に追加」を選び、「追加」をタップします。"})),
+    steps("Safariで上のURLを開き、下の共有ボタンをタップします。","「ホーム画面に追加」を選び、「追加」をタップします。"),
     h("p",{class:"hint",text:"アイコンの絵柄は claude.ai のものになります。開くとブラウザのタブとして表示されます。"}));}
 function homeBanner(){
   let hidden=false;try{hidden=localStorage.getItem("fp1.homeBanner")==="0";}catch{}
@@ -39,9 +40,7 @@ function pwaPanel(){
     h("p",{class:"hint",text:"インストールして使えるアプリ版です。ホーム画面から専用の画面で開け、問題はオフラインでも解けます。解答履歴とフラグは、Google アカウントでログインすると端末間で同期できます（claude.ai 版の履歴とは別の保存先です。移すときは「成績」タブの書き出し・取り込みを使います）。"}),
     h("div",{class:"row"},h("code",{class:"num",style:"font-size:.8rem;overflow-wrap:anywhere;user-select:all",text:PWA_URL})),
     h("span",{class:"label",text:"Android（Chrome）でのインストール"}),
-    h("ol",{class:"hint",style:"margin:0;padding-left:1.4em;display:flex;flex-direction:column;gap:4px"},
-      h("li",{text:"Chrome で上の URL を開きます。"}),
-      h("li",{text:"画面上の「アプリとしてインストール」か、右上のメニュー（︙）の「アプリをインストール」（または「ホーム画面に追加」→「インストール」）を選びます。"})));
+    steps("Chrome で上の URL を開きます。","画面上の「アプリとしてインストール」か、右上のメニュー（︙）の「アプリをインストール」（または「ホーム画面に追加」→「インストール」）を選びます。"));
   if(IS_PWA){
     if(!window.FP1_FIREBASE)p.append(h("p",{class:"hint",text:"端末間の同期はまだ設定されていません。履歴はこの端末にだけ保存されます。"}));
     else if(FB.user)p.append(h("div",{class:"row"},h("span",{class:"hint",text:"ログイン中: "+(FB.user.email||"Google アカウント")}),h("button",{class:"btn small",text:"ログアウト",onclick:()=>FB.signOut()})));

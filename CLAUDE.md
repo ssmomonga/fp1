@@ -8,7 +8,7 @@ FP技能検定1級 学科・基礎編の過去問を一肢一答（○×）で�
   - capabilities: `db`（解答履歴・フラグ）、`user`、`downloads`（現在は未使用）
   - 更新時は `app/index.html` を Artifact の同じURL（`url` 指定）へ publish する。CSS・JS を変えたときは `files` に変えたファイル（`"style.css"`・`"js/<名前>.js"`。パスは app/ からの相対）を渡す。データを変えたときは `files` に `{"questions.json": "<リポジトリ>/app/questions.json", "past.json": "<リポジトリ>/app/past.json"}` を渡す（図を追加・変更したときは `"figs/<id>.png"` も渡す。渡さなかったファイルは前の版のまま残る）
   - スマホ（Android・ホーム画面追加）で利用でき、端末間の同期も確認済み
-  - 最新の公開: Version 47（2026-12-22、リファクタリング第2段階：1ファイルだった index.html を style.css と js/ の6ファイルに分割。見た目・動きは同じ）
+  - 最新の公開: Version 48（2026-12-22、リファクタリング第3段階：一問一答と過去問の共通部分・保存の繰り返し処理をまとめ、詰め込んだ行を読みやすく。見た目・動きは同じ。Version 47 で style.css と js/ の6ファイルに分割）
 - PWA版（GitHub Pages）: https://ssmomonga.github.io/fp1/ （2026-12-04 追加。`.github/workflows/pages.yml` が main の `app/` の変更を自動公開。Pages の有効化〔Source: GitHub Actions〕と Firebase の設定はユーザー作業＝ `firebase/SETUP.md`。GitHub Pages の設定 API はこのセッションのプロキシで不可）
   - 同じ `app/index.html` を使う。iframe 内かつ claude 実行環境ありなら claude.ai 版、最上位で開かれたら PWA 版（`IS_PWA`）
   - PWA 版の同期: Firebase（Google ログイン＋Firestore）。`app/firebase-config.js` の `window.FP1_FIREBASE` が null の間は端末内保存。保存先は `users/<uid>/fp1/`（`h-<年度回>`・`flags`、書き込みは merge）。Firestore は配列の中の配列を保存できないため、履歴の各記録 `[正誤,時刻]` は `時刻×2＋正誤` の数値に変換して保存し、読み込み時に戻す（2026-12-05 修正。修正前は「次の肢へ」で保存に失敗し、未送信分は端末の `fp1.pending` に残っていた）。ルールは `firebase/firestore.rules`
@@ -28,6 +28,7 @@ FP技能検定1級 学科・基礎編の過去問を一肢一答（○×）で�
   - `stats.js` 成績の画面（カレンダー・表・フラグ+1・リセット・書き出し取り込み）
   - `about.js` 使い方・収録情報の画面
 - `tests/e2e.js` … 回帰テスト（Playwright、`node tests/e2e.js`、15件。端末保存モードと claude.ai の db をまねた偽サーバーのモード）
+- `tests/snapshot.js` … 画面の HTML の比較（約27画面。リファクタリングの前後で見た目が変わっていないかを確かめる。使い方はファイル冒頭）
 - `app/figs/` … 問題の図（原本PDFから切り抜いたPNG。`figs/<問題id>.png`）
 - `app/questions.json` … 一問一答の出題データ（1肢1レコード）。`tools/build.py` で生成し、手で編集しない
 - `app/past.json` … 過去問モードの出題データ（1問1レコード、398問）。`tools/build_past.py` が questions.json・原本テキスト・au・公式正解から生成。手で編集しない
@@ -147,7 +148,7 @@ FP技能検定1級 学科・基礎編の過去問を一肢一答（○×）で�
 - 並行作業のサブエージェントには、スクラッチパッドで専用フォルダを使うよう指示する（共有ファイル名の取り合いで混入しかけた前例あり）
 - サブエージェントの報告は鵜呑みにしない。正解番号の読み違えの前例あり（202601-k19。原本の正解は3）→ 指摘は原本テキストと answers.json で確かめる
 - 現行法の確認は Web 検索で公式資料（財務省・国税庁・金融庁・厚労省・日本年金機構）を優先。結果は REVIEW.md に記録
-- アプリを変えたら `node tests/e2e.js` で回帰テストを流す（全件 ok が条件。仕様を変えたらテストも直す）。JS の文法確認は `for f in app/js/*.js; do node --check $f; done`
+- アプリを変えたら `node tests/e2e.js` で回帰テストを流す（全件 ok が条件。仕様を変えたらテストも直す）。見た目を変えないはずの整理では `tests/snapshot.js` で前後の画面を比べ、差分0を確かめる。JS の文法確認は `for f in app/js/*.js; do node --check $f; done`
 - 画面の確認: `python3 tools/pages_wrap.py <scratchpad>/site` で配信用ファイルを作り、Playwright の `page.route` で `https://fp1.test/` に割り当ててスマホ幅（390px）でスクリーンショットを撮る（ローカルサーバーを立てる方法は権限で拒否された）。tests/e2e.js の newPage が同じ仕組み
 - アプリを変えたら Artifact に publish し、GitHub（main）にコミット・プッシュし、PROGRESS.md と本ファイルの仕様を更新する
 

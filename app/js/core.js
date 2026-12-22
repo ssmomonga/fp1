@@ -16,30 +16,52 @@ const TYPE_OPTS=[["","指定なし"],["text","計算問題以外"],["calc","計�
 const HIST_MAX=10;
 
 /* ---------- 小道具 ---------- */
-function h(tag,attrs,...kids){const el=document.createElement(tag);
+/* 要素を作る。attrs の class・text・on〇〇（イベント）は特別扱い、null・false は付けない。子は Node か文字列 */
+function h(tag,attrs,...kids){
+  const el=document.createElement(tag);
   if(attrs)for(const[k,v]of Object.entries(attrs)){
     if(v==null||v===false)continue;
-    if(k==="class")el.className=v;else if(k==="text")el.textContent=v;
+    if(k==="class")el.className=v;
+    else if(k==="text")el.textContent=v;
     else if(k.startsWith("on"))el.addEventListener(k.slice(2),v);
     else el.setAttribute(k,v===true?"":v);}
-  for(const c of kids.flat()){if(c==null||c===false)continue;el.append(c instanceof Node?c:document.createTextNode(String(c)));}
+  for(const c of kids.flat()){
+    if(c==null||c===false)continue;
+    el.append(c instanceof Node?c:document.createTextNode(String(c)));}
   return el;}
-let toastTimer;function toast(msg){const t=document.getElementById("toast");t.textContent=msg;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,2600);}
+let toastTimer;
+function toast(msg){
+  const t=document.getElementById("toast");
+  t.textContent=msg;t.hidden=false;
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,2600);}
+const pad2=n=>String(n).padStart(2,"0");
 const pct=(a,b)=>b?Math.round(a/b*100):null;
-const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+const shuffle=a=>{
+  a=a.slice();
+  for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}
+  return a;};
 function lsGet(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v);}catch{return d;}}
 function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch{}}
-const examKey=it=>String(it.year)+String(it.round).padStart(2,"0");
+const examKey=it=>String(it.year)+String(it.round).padStart(2,"0");   // 試験回 "202601"
 const examLabel=k=>`${k.slice(0,4)}年度 第${+k.slice(4)}回（${ROUND_MONTH[+k.slice(4)]||""}）`;
 function setNote(t){document.getElementById("storeNote").textContent=t;}
 
-/* ---------- 問題データ（questions.json：1肢1レコード） ---------- */
+/* ---------- 問題データ ----------
+   一問一答の肢（questions.json → ITEMS）と過去問の問題（past.json → PITEMS）。
+   id の形が違う（肢 202601-k01-1／問題 202601-k01）ので、履歴・フラグは同じ保存先で区別できる */
 let ITEMS=[],BYID=new Map(),PITEMS=[],PBYID=new Map(),dataState="loading";
-/* 一問一答の肢（ITEMS）と過去問の問題（PITEMS）。id の形が違う（肢 202601-k01-1／問題 202601-k01）ので、履歴・フラグは同じ保存先で区別できる */
-const getItem=id=>BYID.get(id)||PBYID.get(id);const hasItem=id=>BYID.has(id)||PBYID.has(id);
+const getItem=id=>BYID.get(id)||PBYID.get(id);
+const hasItem=id=>BYID.has(id)||PBYID.has(id);
 async function loadItems(){
-  try{const r=await fetch("questions.json",{cache:"no-cache"});if(!r.ok)throw new Error(r.status);
-    ITEMS=(await r.json()).filter(x=>x&&x.id&&!x.exclude);BYID=new Map(ITEMS.map(x=>[x.id,x]));dataState="ok";
-    try{const pr=await fetch("past.json",{cache:"no-cache"});if(pr.ok){PITEMS=(await pr.json()).filter(x=>x&&x.id);PBYID=new Map(PITEMS.map(x=>[x.id,x]));}}catch{}}
-  catch(e){dataState="error";}
+  try{
+    const r=await fetch("questions.json",{cache:"no-cache"});
+    if(!r.ok)throw new Error(r.status);
+    ITEMS=(await r.json()).filter(x=>x&&x.id&&!x.exclude);
+    BYID=new Map(ITEMS.map(x=>[x.id,x]));
+    dataState="ok";
+    try{   // 過去問モードのデータ（読めなくても一問一答は使える）
+      const pr=await fetch("past.json",{cache:"no-cache"});
+      if(pr.ok){PITEMS=(await pr.json()).filter(x=>x&&x.id);PBYID=new Map(PITEMS.map(x=>[x.id,x]));}
+    }catch{}
+  }catch(e){dataState="error";}
   render();}
