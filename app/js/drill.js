@@ -9,7 +9,7 @@ if(F.pick!=="weak")F.pick="random";
 const saveF=()=>lsSet("fp1.filter2",F);
 let quiz=null;                      // 出題中の状態（null＝出題設定の画面）
 let openCats=lsGet("fp1.open",{});  // 科目の開閉
-const pendingConfirm=new Set();     // 成績タブで確認中の操作（"inc"＝フラグ+1、"reset"＝リセット）
+const pendingConfirm=new Set();     // 成績タブで確認中の操作（"inc"＝フラグ+1、"reset"＝リセット、"reset2"＝リセットの2回目の確認）
 let pendingDiscard=null;            // 破棄の確認中の中断データの sid
 let origOpen=null;                  // 一問一答で元の過去問を開いている肢の id（保存しない）
 

@@ -9,14 +9,19 @@ function agg(list){
   let n=0,ok=0,done=0,ng=0,fl=0;
   for(const it of list){const s=statOf(it.id);n+=s.n;ok+=s.ok;if(s.n)done++;if(s.last==="ng")ng++;fl+=Hist.level(it.id);}
   return{n,ok,done,ng,fl,total:list.length};}
-function rowCells(label,a,cls,withFlags){   // 表の1行（件数・解答済・正答率・棒・最後の列は 前回×。withFlags なら代わりに フラグの残り/総数）
-  const r=pct(a.ok,a.n);
+/* 表の1行。試験回別は 件数・解答済・正答率・棒・前回×、科目・分類別（byCat）は 件数・正答率・棒・フラグの残り/総数・残りの割合 */
+function rowCells(label,a,cls,byCat){
+  const r=pct(a.ok,a.n),num=(text,c="")=>h("td",{class:"r num"+c,text});
   const color=r==null?"var(--line)":r>=75?"var(--ok)":r>=50?"var(--warn)":"var(--ng)";
-  return h("tr",{class:cls},h("td",null,label),h("td",{class:"r num",text:a.total}),h("td",{class:"r num",text:a.done}),
-    h("td",{class:"r num",text:r==null?"–":r+"%"}),h("td",null,h("div",{class:"bar"},h("i",{style:`width:${r??0}%;background:${color}`}))),
-    withFlags?h("td",{class:"r num tfl",text:`${a.fl}/${a.total*3}`}):h("td",{class:"r num",text:a.ng||""}));}
-const thead=(first,u="肢",last="前回×")=>h("thead",null,h("tr",null,h("th",{text:first}),h("th",{class:"r",text:u+"数"}),h("th",{class:"r",text:"解答済"}),
-  h("th",{class:"r",text:"正答率"}),h("th",{text:""}),h("th",{class:"r",text:last})));
+  return h("tr",{class:cls},h("td",null,label),num(a.total),byCat?null:num(a.done),num(r==null?"–":r+"%"),
+    h("td",null,h("div",{class:"bar"},h("i",{style:`width:${r??0}%;background:${color}`}))),
+    byCat?[num(`${a.fl}/${a.total*3}`," tfl"),num(restPct(a.fl,a.total*3)," tfl")]:num(a.ng||""));}
+/* フラグの残りの割合。四捨五入するが、残っているのに0%、減っているのに100%とは出さない */
+const restPct=(n,max)=>!max?"–":n<=0?"0%":n>=max?"100%":Math.min(99,Math.max(1,Math.round(n/max*100)))+"%";
+function thead(first,u,byCat){
+  const r=text=>h("th",{class:"r",text});
+  return h("thead",null,h("tr",null,h("th",{text:first}),r(u+"数"),byCat?null:r("解答済"),r("正答率"),h("th",{text:""}),
+    byCat?[r("フラグ"),r("残り")]:r("前回×")));}
 const WEEK="日月火水木金土";
 const fmtMD=k=>{const d=new Date(k+"T00:00:00");return`${d.getMonth()+1}/${d.getDate()}`;};
 const signed=n=>n>0?"+"+n:n<0?"−"+(-n):"±0";
@@ -88,9 +93,9 @@ function viewStats(){
   for(const c of CATS){
     tb.append(rowCells(`${c.code} ${c.name}`,agg(L.filter(it=>it.cat===c.code)),"main",true));
     for(const[sc,sn]of c.subs)tb.append(rowCells(sn,agg(L.filter(it=>it.sub===sc)),"sub",true));}
-  s.append(h("div",{class:"panel"},h("h2",{text:"科目・分類別"}),h("div",{class:"table-wrap"},h("table",null,thead("科目・分類",U,"フラグ"),tb)),
+  s.append(h("div",{class:"panel"},h("h2",{text:"科目・分類別"}),h("div",{class:"table-wrap"},h("table",null,thead("科目・分類",U,true),tb)),
     h("p",{class:"hint",text:"色は 75%以上・50%以上・50%未満 の目安です（合格基準とは関係ありません）。"}),
-    h("p",{class:"hint",text:`「フラグ」は、残り／総数です。残りは各${U}の今のフラグの数（理解度 0〜3）の合計、総数は${U}数×3（すべてフラグ 3 のとき）です。`})));
+    h("p",{class:"hint",text:`「フラグ」は、残り／総数です。残りは各${U}の今のフラグの数（理解度 0〜3）の合計、総数は${U}数×3（すべてフラグ 3 のとき）です。右端はその割合です。`})));
   const exams=[...new Set(L.map(examKey))].sort().reverse();
   if(PAST)s.append(scoreTable(exams));
   s.append(h("div",{class:"panel"},h("h2",{text:"試験回別"}),h("div",{class:"table-wrap"},h("table",null,thead("試験回",U),
@@ -102,7 +107,8 @@ function viewStats(){
       run:()=>Hist.setAllLevels(v=>v+1),done:"フラグをすべて +1 しました",fail:"変更できませんでした"}),
     confirmPanel({key:"reset",title:"履歴のリセット",danger:true,
       hint:"一問一答と過去問の、すべての解答履歴を消し、フラグもすべて 3（初めの状態）に戻します。得点と日ごとの記録は消えません。",
-      open:"解答履歴とフラグをリセット",ask:"解答履歴をすべて消し、フラグをすべて 3 に戻します。元に戻せません。",yes:"消去する",
+      open:"解答履歴とフラグをリセット",ask:"解答履歴をすべて消し、フラグをすべて 3 に戻します。元に戻せません。このあと、もう一度確認します。",yes:"次へ",
+      ask2:"最後の確認です。本当に、すべての解答履歴を消してフラグを 3 に戻しますか？",yes2:"本当に消去する",
       run:()=>Hist.clearAll(),done:"履歴を消去しました",fail:"消去できませんでした"}),
     transferPanel());
   return s;}
@@ -115,15 +121,20 @@ function scoreTable(exams){   // 過去問の1回分の得点（直近10回）
   return h("div",{class:"panel"},h("h2",{text:"1回分の得点（直近10回）"}),h("div",{class:"table-wrap"},h("table",null,
     h("thead",null,h("tr",null,h("th",{text:"試験回"}),h("th",{class:"r",text:"回数"}),h("th",{class:"r",text:"前回"}),h("th",{class:"r",text:"最高"}),h("th",{text:"推移（古い順）"}))),tb)),
     h("p",{class:"hint",text:"点数は1問2点の換算点（100点満点。2024年度第2回は出題しない2問を除く96点満点）。配点は公表されていないため参考値です。「出題」タブの「1回分を通して解く」から解くと記録されます。"}));}
-/* 確認をはさむ操作のパネル（フラグ+1・リセット）。1回目の押下で確認を出し（pendingConfirm に key を入れる）、2回目で実行 */
+/* 確認をはさむ操作のパネル（フラグ+1・リセット）。押すと確認を出し（pendingConfirm に key を入れる）、確認で実行。
+   ask2 があれば2回確認する（key+"2"）。2回目は連打で進まないよう、実行ボタンと「やめる」の並びを逆にし、1回目のボタンと同じ位置に実行ボタンが来ないよう yes は短くする */
 function confirmPanel(o){
   const p=h("div",{class:"panel"},h("h2",{text:o.title}),h("p",{class:"hint",text:o.hint}));
-  if(pendingConfirm.has(o.key))p.append(h("div",{class:"confirm"},h("span",{text:o.ask}),
-    h("button",{class:"btn danger small",text:o.yes,onclick:async()=>{
-      pendingConfirm.delete(o.key);
-      try{await o.run();toast(o.done);}catch(e){toast(o.fail+"（"+(e?.code||"error")+"）");}
-      render();}}),
-    h("button",{class:"btn small",text:"やめる",onclick:()=>{pendingConfirm.delete(o.key);render();}})));
+  const k2=o.key+"2",close=()=>{pendingConfirm.delete(o.key);pendingConfirm.delete(k2);};
+  const run=async()=>{
+    close();
+    try{await o.run();toast(o.done);}catch(e){toast(o.fail+"（"+(e?.code||"error")+"）");}
+    render();};
+  const stop=h("button",{class:"btn small",text:"やめる",onclick:()=>{close();render();}});
+  const go=(text,onclick)=>h("button",{class:"btn danger small",text,onclick});
+  if(pendingConfirm.has(k2))p.append(h("div",{class:"confirm"},h("b",{text:o.ask2}),stop,go(o.yes2,run)));
+  else if(pendingConfirm.has(o.key))p.append(h("div",{class:"confirm"},h("span",{text:o.ask}),
+    go(o.yes,o.ask2?()=>{pendingConfirm.add(k2);render();}:run),stop));
   else p.append(h("div",null,h("button",{class:o.danger?"btn danger small":"btn small",text:o.open,onclick:()=>{pendingConfirm.add(o.key);render();}})));
   return p;}
 function transferPanel(){   // 書き出し・取り込み（claude.ai 版と PWA 版の間で移す）
