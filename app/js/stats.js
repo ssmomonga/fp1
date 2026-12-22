@@ -4,15 +4,17 @@
 let statMode=lsGet("fp1.statMode","limb");   // 一問一答／過去問
 let calYM=null,calSel=null;                  // カレンダーで表示中の年月（[年,月0-11]）と選んだ日
 
-/* 集計（各肢の直近10回）: n＝解答数、ok＝正解数、done＝解いたことのある数、ng＝前回不正解の数、total＝件数 */
+/* 集計（各肢の直近10回）: n＝解答数、ok＝正解数、done＝解いたことのある数、ng＝前回不正解の数、total＝件数、fl＝今のフラグの数（理解度）の合計 */
 function agg(list){
-  let n=0,ok=0,done=0,ng=0;
-  for(const it of list){const s=statOf(it.id);n+=s.n;ok+=s.ok;if(s.n)done++;if(s.last==="ng")ng++;}
-  return{n,ok,done,ng,total:list.length};}
-function rowCells(label,a,cls){   // 表の1行（件数・解答済・正答率・棒・前回×）
+  let n=0,ok=0,done=0,ng=0,fl=0;
+  for(const it of list){const s=statOf(it.id);n+=s.n;ok+=s.ok;if(s.n)done++;if(s.last==="ng")ng++;fl+=Hist.level(it.id);}
+  return{n,ok,done,ng,fl,total:list.length};}
+function rowCells(label,a,cls,withFlags){   // 表の1行（件数・解答済・正答率・棒・前回×。withFlags なら名前の下に フラグ 残り/総数）
   const r=pct(a.ok,a.n);
   const color=r==null?"var(--line)":r>=75?"var(--ok)":r>=50?"var(--warn)":"var(--ng)";
-  return h("tr",{class:cls},h("td",null,label),h("td",{class:"r num",text:a.total}),h("td",{class:"r num",text:a.done}),
+  let fl=null;
+  if(withFlags){fl=h("span",{class:"tfl num",title:"フラグの残り／総数"});fl.innerHTML=FLAG_SVG;fl.append(`${a.fl}/${a.total*3}`);}
+  return h("tr",{class:cls},h("td",null,label,fl),h("td",{class:"r num",text:a.total}),h("td",{class:"r num",text:a.done}),
     h("td",{class:"r num",text:r==null?"–":r+"%"}),h("td",null,h("div",{class:"bar"},h("i",{style:`width:${r??0}%;background:${color}`}))),
     h("td",{class:"r num",text:a.ng||""}));}
 const thead=(first,u="肢")=>h("thead",null,h("tr",null,h("th",{text:first}),h("th",{class:"r",text:u+"数"}),h("th",{class:"r",text:"解答済"}),
@@ -87,10 +89,11 @@ function viewStats(){
   // 科目・分類別
   const tb=h("tbody");
   for(const c of CATS){
-    tb.append(rowCells(`${c.code} ${c.name}`,agg(L.filter(it=>it.cat===c.code)),"main"));
-    for(const[sc,sn]of c.subs)tb.append(rowCells(sn,agg(L.filter(it=>it.sub===sc)),"sub"));}
+    tb.append(rowCells(`${c.code} ${c.name}`,agg(L.filter(it=>it.cat===c.code)),"main",true));
+    for(const[sc,sn]of c.subs)tb.append(rowCells(sn,agg(L.filter(it=>it.sub===sc)),"sub",true));}
   s.append(h("div",{class:"panel"},h("h2",{text:"科目・分類別"}),h("div",{class:"table-wrap"},h("table",null,thead("科目・分類",U),tb)),
-    h("p",{class:"hint",text:"色は 75%以上・50%以上・50%未満 の目安です（合格基準とは関係ありません）。"})));
+    h("p",{class:"hint",text:"色は 75%以上・50%以上・50%未満 の目安です（合格基準とは関係ありません）。"}),
+    h("p",{class:"hint",text:`旗印の数字は、フラグの残り／総数です。残りは各${U}の今のフラグの数（理解度 0〜3）の合計、総数は${U}数×3（すべてフラグ 3 のとき）です。`})));
   const exams=[...new Set(L.map(examKey))].sort().reverse();
   if(PAST)s.append(scoreTable(exams));
   s.append(h("div",{class:"panel"},h("h2",{text:"試験回別"}),h("div",{class:"table-wrap"},h("table",null,thead("試験回",U),

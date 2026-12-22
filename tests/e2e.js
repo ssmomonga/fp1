@@ -271,6 +271,17 @@ test("成績：全体・カレンダー・フラグ+1・リセット", async pag
   ok(await page.$('h2:has-text("1回分の得点")'), "過去問の得点表");
   eq(page.errors, [], "エラー");
 });
+test("成績：科目・分類別のフラグの残り／総数", async page => {
+  await ev(page, () => { for (const it of ITEMS.filter(x => x.sub === "C3")) Hist.setLevel(it.id, 1); });
+  await page.click('#tabs a[data-v="stats"]'); await page.waitForSelector(".cal");
+  const n = Q.filter(x => x.sub === "C3").length, nc = Q.filter(x => x.cat === "C").length;
+  const rows = await page.$$eval('.panel:has(h2:text("科目・分類別")) tbody tr', rs => rs.map(r => [r.cells[0].firstChild.textContent, r.querySelector(".tfl")?.textContent]));
+  eq(rows.find(r => r[0] === "株式")[1], `${n}/${n * 3}`, "株式（全部フラグ1）");
+  eq(rows.find(r => r[0] === "C 金融資産運用")[1], `${nc * 3 - n * 2}/${nc * 3}`, "金融の合計");
+  eq(rows.length, 46, "6科目＋40分類すべてに表示");
+  ok(rows.every(r => r[1]), "全行に旗印");
+  eq(page.errors, [], "エラー");
+});
 test("書き出しと取り込み", async page => {
   const data = await ev(page, () => {
     Hist.record("202601-k01-1", true); Hist.record("202601-k01-1", false); Hist.setLevel("202601-k01-1", 1); Hist.addScore("202601", 30, 50);
