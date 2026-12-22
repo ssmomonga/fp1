@@ -119,4 +119,6 @@
   - 第2段階: app/index.html（約1,030行）を骨組み＋style.css＋js/ の6ファイル（core・store・drill・quiz・stats・about）に分割。中身は空行以外1行も変えていないことを差分で確認。sw.js の CORE に追加しキャッシュ fp1-v8。回帰テスト全件 ok。Artifact Version 47
   - 第2段階の実機確認: ユーザーが claude.ai 版・PWA 版とも動作を確認
   - 第3段階: 共通部分をまとめて読みやすく。quiz.js（一問一答と過去問の解答後の部分・図・選択肢・(a)(b)(c)・判定・履歴・次へを共通の部品に、解答処理を submitAnswer に一本化）、store.js（flags・levels・scores・daily の同じ処理の繰り返しを SINGLE_DOCS の表で1つに、取り込みの重複除去を mergeByTime に）、drill.js（出題設定の画面をパネルごとの関数に）、stats.js（フラグ+1とリセットの確認を confirmPanel に、カレンダーを整理）、core.js・about.js（詰め込んだ行を分割）。画面の HTML を変更前と27画面で比べて差分0（tests/snapshot.js として保存）、回帰テスト15件 ok、Firebase 用の履歴の変換は新旧の関数を突き合わせて一致。Artifact Version 48
-  - 保留: 実機での動作確認。次: 第4段階（使っていない処理の削除: rateBucket、廃止した絞り込み F.rate・F.last・F.flag の名残など。旧データの移行処理は残す）
+  - 第3段階の実機確認: ユーザーが動作を確認
+  - 第4段階: 使っていない処理を削除（rateBucket、statOf の rate、廃止した絞り込み F.rate・F.last・F.flag〔保存済みなら読み込み時に消す〕、questions.json に無い exclude の除外処理）。CSS は未使用のクラスなし。旧データの移行処理（旧フラグ→理解度、fp1.session→fp1.sessions、未ログイン時の履歴の取り込み）は残す。回帰テストに「廃止した絞り込みが保存されていても読み込める」を追加（16件 ok）、画面27画面で差分0。Artifact Version 49
+  - リファクタリング完了。保留: 第4段階の実機確認

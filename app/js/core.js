@@ -56,7 +56,7 @@ async function loadItems(){
   try{
     const r=await fetch("questions.json",{cache:"no-cache"});
     if(!r.ok)throw new Error(r.status);
-    ITEMS=(await r.json()).filter(x=>x&&x.id&&!x.exclude);
+    ITEMS=(await r.json()).filter(x=>x&&x.id);
     BYID=new Map(ITEMS.map(x=>[x.id,x]));
     dataState="ok";
     try{   // 過去問モードのデータ（読めなくても一問一答は使える）

@@ -193,7 +193,7 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 /* 1つの肢（問題）の直近10回: n＝解答数、ok＝正解数、last＝前回の正誤、arr＝履歴 */
 function statOf(id){
   const a=Hist.get(id),n=a.length,ok=a.reduce((s,x)=>s+x[0],0);
-  return{n,ok,rate:n?ok/n*100:null,last:n?(a[n-1][0]?"ok":"ng"):null,arr:a};}
+  return{n,ok,last:n?(a[n-1][0]?"ok":"ng"):null,arr:a};}
 const isPastId=id=>!/-k\d+-[^-]+$/.test(id);   // 肢 id は 202601-k01-1、過去問の問題 id は 202601-k01
 const dayKey=d=>`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;   // 端末の日付 "YYYY-MM-DD"
 /* 日ごとの解答数 {日付: {n, ok}}：記録（daily）があればそれを、記録を始める前の日は解答履歴（各肢の直近10回）から数えた値を使う。
@@ -225,7 +225,6 @@ function weakness(id){
 function weakPick(list,n){
   return list.map(it=>({it,k:Math.log(Math.random())/(0.05+weakness(it.id)**2)}))
     .sort((a,b)=>b.k-a.k).slice(0,n).map(x=>x.it);}
-function rateBucket(r){if(r==null)return null;return r<25?"0":r<50?"25":r<75?"50":"75";}
 
 /* ---------- PWA 版（GitHub Pages で公開）用 ---------- */
 // claude.ai の中では iframe に埋め込まれるので、最上位で開かれ claude 実行環境がないときだけ PWA 版として動く

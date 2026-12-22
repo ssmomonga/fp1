@@ -201,6 +201,14 @@ test("旧形式の中断データ（fp1.session）を移す", async page => {
   ok((await txt(page, ".resume")).includes("一問一答"), "表示");
 }, { init: () => { if (!localStorage.getItem("__init")) { localStorage.setItem("__init", "1"); localStorage.setItem("fp1.session", JSON.stringify({ mode: "limb", list: ["202601-k01-1", "202601-k01-2", "202601-k01-3"], i: 1, picked: null, results: [{ id: "202601-k01-1", ok: true }], savedAt: Date.now() })); } } });
 
+test("廃止した絞り込みが保存されていても読み込める", async page => {
+  ok((await txt(page, ".start-bar .avail")).includes(`${Q.length} / ${Q.length}`), "全件が対象");
+  await setF(page, { count: "10" });
+  const f = await ev(page, () => JSON.parse(localStorage.getItem("fp1.filter2")));
+  ok(!("rate" in f) && !("last" in f) && !("flag" in f), "廃止したキーは消える " + JSON.stringify(f));
+  eq([f.count, f.pick], ["10", "random"], "ほかの条件は残る");
+}, { init: () => { if (!localStorage.getItem("__init")) { localStorage.setItem("__init", "1"); localStorage.setItem("fp1.filter2", JSON.stringify({ mode: "limb", rate: "0", last: "ng", flag: "1", pick: "x", count: "20" })); } } });
+
 /* ---------- 苦手度 ---------- */
 test("苦手度と優先出題", async page => {
   const r = await ev(page, () => {

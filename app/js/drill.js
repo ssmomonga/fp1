@@ -1,10 +1,10 @@
 /* FP1級 過去問ドリル：出題設定の状態・中断データ・ルーティング・出題設定の画面・フラグのボタン */
 "use strict";
 /* ---------- 状態 ---------- */
-/* 出題設定の絞り込み条件（端末に保存）。rate・last・flag は廃止した絞り込みの名残 */
-const F=Object.assign({mode:"limb",order:"random",exams:[],rate:"",last:"",flag:"",lv:[],pick:"random",type:"",subs:[],count:"20"},lsGet("fp1.filter2",{}));
+/* 出題設定の絞り込み条件（端末に保存） */
+const F=Object.assign({mode:"limb",order:"random",exams:[],lv:[],pick:"random",type:"",subs:[],count:"20"},lsGet("fp1.filter2",{}));
+delete F.flag;delete F.rate;delete F.last;   // 廃止した絞り込み（旧フラグ・正答率・前回。2026-12-15）が保存されていれば消す
 if(!Array.isArray(F.lv))F.lv=[];
-F.flag="";F.rate="";F.last="";   // 旧フラグ（あり／なし）・正答率・前回の絞り込みは使わない（2026-12-15 に廃止）
 if(F.pick!=="weak")F.pick="random";
 const saveF=()=>lsSet("fp1.filter2",F);
 let quiz=null;                      // 出題中の状態（null＝出題設定の画面）
