@@ -59,7 +59,8 @@ function filterName(){
     const short=cc=>CSHORT[cc]||cc;
     if(F.subs.length===1)parts.push(SUBNAME[F.subs[0]]||F.subs[0]);
     else if(cats.length===1)parts.push(whole(cats[0])?short(cats[0]):`${short(cats[0])}の${F.subs.length}分類`);
-    else parts.push(cats.every(whole)?cats.sort().map(short).join("・"):`${F.subs.length}分類`);}
+    else if(!cats.every(whole))parts.push(`${F.subs.length}分類`);
+    else parts.push(cats.length===CATS.length?"全科目":cats.sort().map(short).join("・"));}   // 全科目の全分類なら「全科目」（2026-12-22）
   if(!F.exams.length&&!F.subs.length)parts.push("全範囲");
   if(F.type)parts.push(F.type==="calc"?"計算":"計算以外");
   if(F.lv.length)parts.push("フラグ"+[...F.lv].sort().join("・"));

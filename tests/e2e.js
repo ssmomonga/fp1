@@ -209,6 +209,22 @@ test("廃止した絞り込みが保存されていても読み込める", async
   eq([f.count, f.pick], ["10", "random"], "ほかの条件は残る");
 }, { init: () => { if (!localStorage.getItem("__init")) { localStorage.setItem("__init", "1"); localStorage.setItem("fp1.filter2", JSON.stringify({ mode: "limb", rate: "0", last: "ng", flag: "1", pick: "x", count: "20" })); } } });
 
+test("中断データの名前（分類の書き方）", async page => {
+  const names = await ev(page, () => {
+    const all = CATS.flatMap(c => c.subs.map(x => x[0])), out = [];
+    const nm = f => { Object.assign(F, { mode: "limb", exams: [], type: "", lv: [], pick: "random" }, f); return filterName(); };
+    out.push(nm({ subs: all }));
+    out.push(nm({ subs: all, exams: ["202601"] }));
+    out.push(nm({ subs: all.filter(x => x[0] === "A" || x[0] === "C") }));
+    out.push(nm({ subs: all.slice(1) }));
+    out.push(nm({ subs: all.filter(x => x[0] === "C") }));
+    out.push(nm({ subs: ["C3"] }));
+    out.push(nm({ subs: [] }));
+    return out;
+  });
+  eq(names, ["一問一答／全科目", "一問一答／26年度1回／全科目", "一問一答／ライフ・金融", `一問一答／${await ev(page, () => CATS.flatMap(c => c.subs).length - 1)}分類`, "一問一答／金融", "一問一答／株式", "一問一答／全範囲"], "名前");
+});
+
 /* ---------- 苦手度 ---------- */
 test("苦手度と優先出題", async page => {
   const r = await ev(page, () => {
