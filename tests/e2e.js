@@ -275,11 +275,15 @@ test("成績：科目・分類別のフラグの残り／総数", async page => 
   await ev(page, () => { for (const it of ITEMS.filter(x => x.sub === "C3")) Hist.setLevel(it.id, 1); });
   await page.click('#tabs a[data-v="stats"]'); await page.waitForSelector(".cal");
   const n = Q.filter(x => x.sub === "C3").length, nc = Q.filter(x => x.cat === "C").length;
-  const rows = await page.$$eval('.panel:has(h2:text("科目・分類別")) tbody tr', rs => rs.map(r => [r.cells[0].firstChild.textContent, r.querySelector(".tfl")?.textContent]));
+  const rows = await page.$$eval('.panel:has(h2:text("科目・分類別")) tbody tr', rs => rs.map(r => [r.cells[0].textContent, r.querySelector(".tfl")?.textContent]));
   eq(rows.find(r => r[0] === "株式")[1], `${n}/${n * 3}`, "株式（全部フラグ1）");
   eq(rows.find(r => r[0] === "C 金融資産運用")[1], `${nc * 3 - n * 2}/${nc * 3}`, "金融の合計");
   eq(rows.length, 46, "6科目＋40分類すべてに表示");
-  ok(rows.every(r => r[1]), "全行に旗印");
+  ok(rows.every(r => r[1]), "全行にフラグ");
+  ok(!(await txt(page, '.panel:has(h2:text("科目・分類別")) thead')).includes("前回×"), "科目・分類別に前回×は出さない");
+  ok((await txt(page, '.panel:has(h2:text("試験回別")) thead')).includes("前回×"), "試験回別は前回×のまま");
+  ok(await page.$(".cal-det"), "選んだ日の詳細は残す");
+  ok(!(await txt(page, "#main")).includes("マスの数字は"), "カレンダーの説明文は出さない");
   eq(page.errors, [], "エラー");
 });
 test("書き出しと取り込み", async page => {

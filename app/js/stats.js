@@ -9,16 +9,14 @@ function agg(list){
   let n=0,ok=0,done=0,ng=0,fl=0;
   for(const it of list){const s=statOf(it.id);n+=s.n;ok+=s.ok;if(s.n)done++;if(s.last==="ng")ng++;fl+=Hist.level(it.id);}
   return{n,ok,done,ng,fl,total:list.length};}
-function rowCells(label,a,cls,withFlags){   // 表の1行（件数・解答済・正答率・棒・前回×。withFlags なら名前の下に フラグ 残り/総数）
+function rowCells(label,a,cls,withFlags){   // 表の1行（件数・解答済・正答率・棒・最後の列は 前回×。withFlags なら代わりに フラグの残り/総数）
   const r=pct(a.ok,a.n);
   const color=r==null?"var(--line)":r>=75?"var(--ok)":r>=50?"var(--warn)":"var(--ng)";
-  let fl=null;
-  if(withFlags){fl=h("span",{class:"tfl num",title:"フラグの残り／総数"});fl.innerHTML=FLAG_SVG;fl.append(`${a.fl}/${a.total*3}`);}
-  return h("tr",{class:cls},h("td",null,label,fl),h("td",{class:"r num",text:a.total}),h("td",{class:"r num",text:a.done}),
+  return h("tr",{class:cls},h("td",null,label),h("td",{class:"r num",text:a.total}),h("td",{class:"r num",text:a.done}),
     h("td",{class:"r num",text:r==null?"–":r+"%"}),h("td",null,h("div",{class:"bar"},h("i",{style:`width:${r??0}%;background:${color}`}))),
-    h("td",{class:"r num",text:a.ng||""}));}
-const thead=(first,u="肢")=>h("thead",null,h("tr",null,h("th",{text:first}),h("th",{class:"r",text:u+"数"}),h("th",{class:"r",text:"解答済"}),
-  h("th",{class:"r",text:"正答率"}),h("th",{text:""}),h("th",{class:"r",text:"前回×"})));
+    withFlags?h("td",{class:"r num tfl",text:`${a.fl}/${a.total*3}`}):h("td",{class:"r num",text:a.ng||""}));}
+const thead=(first,u="肢",last="前回×")=>h("thead",null,h("tr",null,h("th",{text:first}),h("th",{class:"r",text:u+"数"}),h("th",{class:"r",text:"解答済"}),
+  h("th",{class:"r",text:"正答率"}),h("th",{text:""}),h("th",{class:"r",text:last})));
 const WEEK="日月火水木金土";
 const fmtMD=k=>{const d=new Date(k+"T00:00:00");return`${d.getMonth()+1}/${d.getDate()}`;};
 const signed=n=>n>0?"+"+n:n<0?"−"+(-n):"±0";
@@ -67,8 +65,7 @@ function calendarPanel(mode,U){
         h("button",{class:"btn small","aria-label":"次の月",text:"›",disabled:isCur,onclick:()=>nav(1)}))),
     g,det,
     h("p",{class:"hint num",text:`${mo+1}月の合計：学習した日 ${md}日・解いた数 ${mn}${U}・正解 ${mok}・正答率 ${mn?rate1(mok,mn):"–"}`}),
-    fMonth?h("p",{class:"hint num",text:fMonth}):null,
-    h("p",{class:"hint",text:`マスの数字は解いた${U}数と正答率、旗印の数字はその日のフラグ総数です。日付はこの端末の時計によります。パスは数えません。フラグ総数は、各${U}のフラグの数（理解度 0〜3）の合計で、その日の最後の値です（2026年12月14日から記録）。日ごとの記録を始める前（2026年12月12日まで）の日は、各${U}の直近10回の解答履歴から数えているため、少なく出ることがあります。`}));}
+    fMonth?h("p",{class:"hint num",text:fMonth}):null);}
 
 function viewStats(){
   const s=h("section",{class:"view"});
@@ -91,9 +88,9 @@ function viewStats(){
   for(const c of CATS){
     tb.append(rowCells(`${c.code} ${c.name}`,agg(L.filter(it=>it.cat===c.code)),"main",true));
     for(const[sc,sn]of c.subs)tb.append(rowCells(sn,agg(L.filter(it=>it.sub===sc)),"sub",true));}
-  s.append(h("div",{class:"panel"},h("h2",{text:"科目・分類別"}),h("div",{class:"table-wrap"},h("table",null,thead("科目・分類",U),tb)),
+  s.append(h("div",{class:"panel"},h("h2",{text:"科目・分類別"}),h("div",{class:"table-wrap"},h("table",null,thead("科目・分類",U,"フラグ"),tb)),
     h("p",{class:"hint",text:"色は 75%以上・50%以上・50%未満 の目安です（合格基準とは関係ありません）。"}),
-    h("p",{class:"hint",text:`旗印の数字は、フラグの残り／総数です。残りは各${U}の今のフラグの数（理解度 0〜3）の合計、総数は${U}数×3（すべてフラグ 3 のとき）です。`})));
+    h("p",{class:"hint",text:`「フラグ」は、残り／総数です。残りは各${U}の今のフラグの数（理解度 0〜3）の合計、総数は${U}数×3（すべてフラグ 3 のとき）です。`})));
   const exams=[...new Set(L.map(examKey))].sort().reverse();
   if(PAST)s.append(scoreTable(exams));
   s.append(h("div",{class:"panel"},h("h2",{text:"試験回別"}),h("div",{class:"table-wrap"},h("table",null,thead("試験回",U),

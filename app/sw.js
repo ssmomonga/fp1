@@ -1,14 +1,14 @@
 /* FP1級 過去問ドリル サービスワーカー
    同じサイトのファイルは「ネットワーク優先・失敗したらキャッシュ」。オフラインでも前回取得した版で動く。
    Firebase や Google Fonts など他サイトへの通信には関与しない。 */
-const CACHE = "fp1-v8";
+const CACHE = "fp1-v9";
 const CORE = ["./", "./index.html", "./style.css",
   "./js/core.js", "./js/store.js", "./js/drill.js", "./js/quiz.js", "./js/stats.js", "./js/about.js",
   "./questions.json", "./past.json", "./manifest.webmanifest", "./firebase-config.js",
   "./icons/icon-192x192.png", "./icons/icon-512x512.png", "./icons/icon-maskable-512x512.png", "./icons/apple-touch-icon.png",
   "./figs/202403-k46.png", "./figs/202503-k48.png"];
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE.map(u => new Request(u, {cache: "reload"})))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
@@ -17,7 +17,8 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   const req = e.request;
   if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
-  e.respondWith(fetch(req).then(res => {
+  // GitHub Pages はファイルを10分間ブラウザに覚えさせるので、毎回サーバーに更新を確かめる（変わっていなければ再ダウンロードしない）
+  e.respondWith(fetch(req, {cache: "no-cache"}).then(res => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
     return res;
   }).catch(() => caches.match(req, {ignoreSearch: true}).then(r => r || caches.match("./index.html"))));
