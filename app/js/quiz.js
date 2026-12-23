@@ -29,7 +29,7 @@ function histRow(id,label){
   const st=statOf(id);
   return h("div",{class:"row"},h("span",{class:"label",text:label}),histDots(st.arr),h("span",{class:"hint num",text:`${st.ok}/${st.n}`}));}
 const nextRow=(text,key)=>h("div",{class:"row nextrow"},h("button",{class:"btn primary",text,onclick:next}),h("span",{class:"kbd",text:key||"Enter で次へ"}));
-const unitName=()=>quiz.mode==="past"?"問題":"肢";
+const unitName=()=>quiz.mode==="limb"?"肢":"問題";
 
 /* ---------- 出題中 ---------- */
 function viewQuiz(){
@@ -39,14 +39,14 @@ function viewQuiz(){
   if(!RV)quiz.rv=null;
   const it=getItem(quiz.list[idx]);
   if(!it){if(RV){quiz.rv=null;return viewQuiz();}next();return h("div");}
-  const PAST=quiz.mode==="past";
+  const PAST=quiz.mode==="past",OYO=quiz.mode==="oyo";
   const picked=RV?pickedAt(idx,it):quiz.picked;
   s.append(scoreBar(),quizHead(idx,RV));
   if(RV)s.append(h("div",{class:"rvnote"},h("b",{text:"前の問題を表示中"}),h("span",{text:"　解答は変更できません。読み終えたら「今の問題に戻る」を押してください。"})));
   const p=h("div",{class:"panel"});
-  p.append(cardHead(it,PAST));
-  if(!PAST&&origOpen===it.id)origPanel(p,it,picked!=null);
-  if(PAST)pastQuestion(p,it,picked,RV);else limbQuestion(p,it,picked,RV);
+  p.append(cardHead(it,PAST||OYO));
+  if(!PAST&&!OYO&&origOpen===it.id)origPanel(p,it,picked!=null);
+  if(OYO)oyoQuestion(p,it,picked,RV,idx);else if(PAST)pastQuestion(p,it,picked,RV);else limbQuestion(p,it,picked,RV);
   answerSection(p,it,picked,RV,idx);
   s.append(p);
   return s;}
@@ -94,16 +94,20 @@ function pastQuestion(p,it,picked,RV){   // 過去問：問題文・図・(a)(b)
   p.append(choiceList(it,{picked,reveal:picked!=null,onPick:picked!=null||RV?null:submitAnswer}));}
 /* 解答の前後（パス・判定・解説・履歴・次へ）。一問一答と過去問で共通 */
 function answerSection(p,it,picked,RV,idx){
-  const PAST=quiz.mode==="past",U=unitName();
+  const PAST=quiz.mode==="past",OYO=quiz.mode==="oyo",U=unitName();
   if(RV&&picked==null){   // 読み返しでパスした問題
     p.append(h("p",{class:"hint",text:`この${U}はパスしました（解説は表示しません）。`}));reviewNav(p,idx);return;}
   if(picked==null){
-    p.append(passRow(),h("span",{class:"kbd",text:PAST
+    p.append(passRow(),OYO?null:h("span",{class:"kbd",text:PAST
       ?"キーボード: 1〜4 で選択、P でパス、F でフラグを1つ減らす"
       :"キーボード: O または 1 で○、X または 2 で×、P でパス、F でフラグを1つ減らす"}));
     return;}
-  const ok=picked===it.answer;
-  if(PAST){
+  const ok=OYO?picked.every(x=>x.ok):picked===it.answer;
+  if(OYO){
+    p.append(verdictBox(ok,`${picked.length}か所中 ${picked.filter(x=>x.ok).length}か所正解`));
+    if(it.law)p.append(h("div",{class:"lawnote"},h("b",{text:"法改正等の注意　"}),richText(it.law)));
+    p.append(h("span",{class:"label",text:"解説"}),h("div",{class:"lexp oexp"},richText(it.expl)),histRow(it.id,"この問題の直近の履歴"));
+  }else if(PAST){
     p.append(verdictBox(ok,`正解は ${it.answer}`),histRow(it.id,"この問題の直近の履歴"));
     pastExplanations(p,it);
   }else{
@@ -112,7 +116,7 @@ function answerSection(p,it,picked,RV,idx){
     if(it.expl)p.append(h("p",{class:"explain"},...rich(it.expl)));
     p.append(histRow(it.id,"直近の履歴"));}
   if(RV)reviewNav(p,idx);
-  else p.append(nextRow(quiz.i+1<quiz.list.length?(PAST?"次の問題へ":"次の肢へ"):"結果を見る"));}
+  else p.append(nextRow(quiz.i+1<quiz.list.length?`次の${U}へ`:"結果を見る"));}
 /* 過去問の解説。計算問題と、空欄に入る語句を選ぶ問題は、正しい答え（空欄ごと）の解説だけを出す（わかりやすさ優先。2026-12-14）。
    適切／不適切を選ぶ形の計算問題（202402-k20 など）は各肢が別々の計算なので肢別のまま（2026-12-22）。それ以外は肢別 */
 function pastExplanations(p,it){
@@ -149,14 +153,15 @@ function origPanel(p,it,answered){
   p.append(box);}
 
 /* ---------- 1回分（ある試験回の過去問を全問。出題しない問題を除く）。得点を記録する ---------- */
-function examQuestions(ek){return PITEMS.filter(it=>examKey(it)===ek).sort((a,b)=>a.q-b.q);}
+function examQuestions(ek,mode="past"){return MODES[mode].list().filter(it=>examKey(it)===ek).sort((a,b)=>a.q-b.q);}
+const scoreKey=(ek,mode)=>mode==="oyo"?ek+"o":ek;   // 得点の記録名
 function fullExamOf(ids,mode){
-  if(mode!=="past"||!ids.length)return null;
+  if(mode==="limb"||!MODES[mode]||!ids.length)return null;
   const ek=ids[0].slice(0,6);
   if(!ids.every(id=>id.slice(0,6)===ek))return null;
-  const all=examQuestions(ek);
-  return all.length===ids.length&&new Set(ids).size===all.length?ek:null;}
-const fmtScore=x=>`${x.c}/${x.n}問（${x.c*2}点）`;
+  const all=examQuestions(ek,mode);
+  return all.length===ids.length&&new Set(ids).size===all.length?scoreKey(ek,mode):null;}
+const fmtScore=x=>x.bn?`${x.c}/${x.n}問・${x.b}/${x.bn}欄（${pct(x.b,x.bn)}%）`:`${x.c}/${x.n}問（${x.c*2}点）`;
 const fmtDate=t=>{try{const d=new Date(t*1000);return `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()}`;}catch{return "";}};
 
 /* ---------- 前の問題の読み返し：解いた（またはパスした）問題を、解答と解説つきで表示する。履歴や中断データは変えない ---------- */
@@ -164,6 +169,7 @@ function pickedAt(idx,it){
   const id=quiz.list[idx];let r=null;
   for(const x of quiz.results)if(x.id===id)r=x;
   if(!r)return null;
+  if(quiz.mode==="oyo")return r.pick||null;
   if(quiz.mode==="past")return r.pick!=null?r.pick:(r.ok?it.answer:null);
   return r.ok?it.answer:!it.answer;}
 function review(idx){quiz.rv=idx>=0&&idx<quiz.i?idx:null;render();window.scrollTo(0,0);}
@@ -185,17 +191,22 @@ function passLimb(){   // 答えずに次へ。履歴には記録しない
   if(quiz.picked!=null)return;
   (quiz.passed=quiz.passed||[]).push(quiz.list[quiz.i]);next();}
 function next(){
-  Hist.flush();quiz.rv=null;quiz.i++;quiz.picked=null;
+  Hist.flush();quiz.rv=null;quiz.i++;quiz.picked=null;quiz.draft=null;caseOpen=null;
   if(quiz.i<quiz.list.length)saveSession();
   else{
     quiz.done=true;clearSession(quiz.sid);
     if(quiz.exam&&!quiz.score){   // 1回分を解き終えたら得点を記録（パスは不正解として数える）
       const ids=new Set(quiz.list),c=quiz.results.filter(r=>r.ok&&ids.has(r.id)).length;
-      quiz.score={c,n:quiz.list.length};Hist.addScore(quiz.exam,c,quiz.list.length);Hist.flush();}}
+      quiz.score={c,n:quiz.list.length};
+      if(quiz.mode==="oyo"){   // 応用編は合っていた欄の数も残す
+        quiz.score.b=quiz.results.reduce((a,r)=>a+(r.pick||[]).filter(x=>x.ok).length,0);
+        quiz.score.bn=quiz.list.reduce((a,id)=>a+getItem(id).blanks.length,0);}
+      Hist.addScore(quiz.exam,quiz.score);Hist.flush();}}
   render();window.scrollTo(0,0);}
 document.addEventListener("keydown",e=>{
   if(!quiz||quiz.done||current()!=="drill")return;
   if(e.metaKey||e.ctrlKey||e.altKey)return;
+  if(/^(INPUT|TEXTAREA)$/.test(e.target.tagName||""))return;   // 応用編の入力中
   const k=e.key.toLowerCase();
   if(quiz.rv!=null){   // 読み返し中
     if(e.key==="Enter"||e.key==="Escape"){e.preventDefault();review(-1);}
@@ -203,6 +214,7 @@ document.addEventListener("keydown",e=>{
     return;}
   if(k==="f"){flagKey();return;}
   if(quiz.picked!=null){if(e.key==="Enter"){e.preventDefault();next();}return;}
+  if(quiz.mode==="oyo")return;
   if(k==="p")passLimb();
   else if(quiz.mode==="past"){if(/^[1-4]$/.test(k))submitAnswer(+k);}
   else if(k==="o"||k==="1")submitAnswer(true);
@@ -211,7 +223,7 @@ document.addEventListener("keydown",e=>{
 /* ---------- 結果 ---------- */
 function viewResult(s){
   const r=quiz.results,okN=r.filter(x=>x.ok).length,nPass=(quiz.passed||[]).length;
-  const PAST=quiz.mode==="past",QU=PAST?"問":"肢";
+  const PAST=quiz.mode==="past",OYO=quiz.mode==="oyo",QU=MODES[quiz.mode].U;
   const p=h("div",{class:"panel"},h("h2",{text:quiz.paused?"中断時点の結果":"結果"}),
     quiz.paused?h("p",{class:"hint",text:"出題は中断中です。出題設定の画面の「続きから出題する」で、残りを解けます（この端末のブラウザに記録しています）。"}):null,
     h("div",{class:"big"},
@@ -219,17 +231,18 @@ function viewResult(s){
       h("div",null,h("b",{text:r.length?pct(okN,r.length)+"%":"–"}),h("span",{text:"正答率"})),
       nPass?h("div",null,h("b",{text:nPass}),h("span",{text:"パス"})):null));
   if(quiz.score)s.append(scorePanel());
-  const txt=it=>PAST?it.stem.split("\n")[0]:it.stmt;
+  const txt=it=>OYO?`第${it.set.n}問 ${it.set.title}　${it.stem.split("\n")[0].slice(0,60)}…`:PAST?it.stem.split("\n")[0]:it.stmt;
+  const pickOf=id=>(r.filter(x=>x.id===id).pop()||{}).pick||[];
   const row=(it,extra)=>h("div",{class:"qitem"},h("div",{class:"t"},h("span",{class:"qid",text:it.id+"　"}),txt(it)),
     h("div",{class:"row",style:"gap:6px"},extra,flagBtn(it.id)));
   const wrong=r.filter(x=>!x.ok).map(x=>getItem(x.id)).filter(Boolean);
   if(wrong.length)p.append(h("span",{class:"label",text:"間違えた"+QU}),
-    h("div",{class:"qlist"},wrong.map(it=>row(it,h("span",{class:"hint",text:PAST?`正解 ${it.answer}`:"正解 "+(it.answer?"○":"×")})))));
+    h("div",{class:"qlist"},wrong.map(it=>row(it,h("span",{class:"hint",text:OYO?`正解 ${blankCount(pickOf(it.id))}`:PAST?`正解 ${it.answer}`:"正解 "+(it.answer?"○":"×")})))));
   const passed=(quiz.passed||[]).map(id=>getItem(id)).filter(Boolean);
   if(passed.length)p.append(h("span",{class:"label",text:"パスした"+QU}),h("div",{class:"qlist"},passed.map(it=>row(it,null))));
   // やり直し。名前は元の名前＋「（パスした肢）」など、絞り込み条件は元のまま
   const redo=(items,label,what)=>items.length&&!quiz.paused?h("button",{class:"btn primary",text:label,onclick:()=>
-    startQuiz(shuffle(items.map(x=>x.id)),quiz.mode,quiz.name?quiz.name.replace(/（.*）$/,"")+`（${what}${QU}）`:what+QU,quiz.f)}):null;
+    startQuiz(OYO?quiz.list.filter(id=>items.some(x=>x.id===id)):shuffle(items.map(x=>x.id)),quiz.mode,quiz.name?quiz.name.replace(/（.*）$/,"")+`（${what}${QU}）`:what+QU,quiz.f)}):null;
   p.append(h("div",{class:"row"},
     redo(passed,`パスした${passed.length}${QU}を解く`,"パスした"),
     redo(wrong,`間違えた${wrong.length}${QU}をもう一度`,"間違えた"),
@@ -238,6 +251,13 @@ function viewResult(s){
   return s;}
 function scorePanel(){   // 1回分を解き終えたときの得点
   const sc=quiz.score,hist=(Hist.scores[quiz.exam]||[]).slice().reverse();
+  if(sc.bn)return h("div",{class:"panel resume",style:"flex-direction:column;align-items:flex-start"},
+    h("h2",{text:`${examLabel(quiz.exam)} 応用編の結果`}),
+    h("div",{class:"big"},
+      h("div",null,h("b",{text:`${sc.b}/${sc.bn}`}),h("span",{text:`正解した欄（${pct(sc.b,sc.bn)}%）`})),
+      h("div",null,h("b",{text:`${sc.c}/${sc.n}`}),h("span",{text:"すべての欄が合った問"}))),
+    h("p",{class:"hint",text:"この結果を記録しました（この試験回の直近10回分を保存）。応用編の配点は公表されていないため、点数には換算していません。パスした問は、すべての欄を不正解として数えています。"}),
+    hist.length>1?h("div",{class:"hint num",text:"直近の欄の正解率（新しい順）: "+hist.map(x=>`${pct(x.b,x.bn)}%`).join("・")}):null);
   return h("div",{class:"panel resume",style:"flex-direction:column;align-items:flex-start"},
     h("h2",{text:`${examLabel(quiz.exam)} の得点`}),
     h("div",{class:"big"},

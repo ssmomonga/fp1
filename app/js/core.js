@@ -13,7 +13,7 @@ const SUBNAME=Object.fromEntries(CATS.flatMap(c=>c.subs));
 const CATNAME=Object.fromEntries(CATS.map(c=>[c.code,c.name]));
 const ROUND_MONTH={1:"5月",2:"9月",3:"1月"};
 const TYPE_OPTS=[["","指定なし"],["text","計算問題以外"],["calc","計算問題"]];
-const HIST_MAX=10;
+const HIST_MAX=8;   // 各肢・各問の正誤を残す回数（2026-12-23 に10→8）
 
 /* ---------- 小道具 ---------- */
 /* 要素を作る。attrs の class・text・on〇〇（イベント）は特別扱い、null・false は付けない。子は Node か文字列 */
@@ -43,15 +43,25 @@ const shuffle=a=>{
 function lsGet(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v);}catch{return d;}}
 function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch{}}
 const examKey=it=>String(it.year)+String(it.round).padStart(2,"0");   // 試験回 "202601"
-const examLabel=k=>`${k.slice(0,4)}年度 第${+k.slice(4)}回（${ROUND_MONTH[+k.slice(4)]||""}）`;
+const examLabel=k=>`${k.slice(0,4)}年度 第${+k.slice(4,6)}回（${ROUND_MONTH[+k.slice(4,6)]||""}）`;
 function setNote(t){document.getElementById("storeNote").textContent=t;}
 
 /* ---------- 問題データ ----------
    一問一答の肢（questions.json → ITEMS）と過去問の問題（past.json → PITEMS）。
    id の形が違う（肢 202601-k01-1／問題 202601-k01）ので、履歴・フラグは同じ保存先で区別できる */
 let ITEMS=[],BYID=new Map(),PITEMS=[],PBYID=new Map(),dataState="loading";
-const getItem=id=>BYID.get(id)||PBYID.get(id);
-const hasItem=id=>BYID.has(id)||PBYID.has(id);
+let OITEMS=[],OBYID=new Map();   // 応用編の問（oyo.json。id は 202602-o51、設例 it.set に3問ずつ付く）
+const getItem=id=>BYID.get(id)||PBYID.get(id)||OBYID.get(id);
+const hasItem=id=>!!getItem(id);
+/* 出題モード。U＝単位、k＝日ごとの記録のキー（解答数 k・正解数 k+"o"・フラグ総数 "f"+k） */
+const MODES={
+  limb:{name:"一問一答",U:"肢",k:"l",list:()=>ITEMS},
+  past:{name:"過去問（基礎編）",U:"問",k:"p",list:()=>PITEMS},
+  oyo:{name:"過去問（応用編）",U:"問",k:"o",list:()=>OITEMS}};
+const modeOfId=id=>/-o\d+$/.test(id)?"oyo":/-k\d+-[^-]+$/.test(id)?"limb":"past";
+function setOyo(sets){   // 設例の中の問を平らに並べ、試験回・科目・設例への参照を付ける
+  OITEMS=sets.flatMap(s=>s.qs.map(q=>Object.assign(q,{year:s.year,round:s.round,cat:q.sub[0],set:s})));
+  OBYID=new Map(OITEMS.map(x=>[x.id,x]));}
 async function loadItems(){
   try{
     const r=await fetch("questions.json",{cache:"no-cache"});
@@ -63,5 +73,6 @@ async function loadItems(){
       const pr=await fetch("past.json",{cache:"no-cache"});
       if(pr.ok){PITEMS=(await pr.json()).filter(x=>x&&x.id);PBYID=new Map(PITEMS.map(x=>[x.id,x]));}
     }catch{}
+    try{const or=await fetch("oyo.json",{cache:"no-cache"});if(or.ok)setOyo(await or.json());}catch{}   // 応用編（読めなくてもほかは使える）
   }catch(e){dataState="error";}
   render();}

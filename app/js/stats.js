@@ -1,10 +1,13 @@
 /* FP1級 過去問ドリル：成績の画面（カレンダー・表・フラグ+1・リセット・書き出し取り込み） */
 "use strict";
 /* ---------- 成績 ---------- */
-let statMode=lsGet("fp1.statMode","limb");   // 一問一答／過去問
+let statMode=lsGet("fp1.statMode","limb");   // 一問一答／過去問（基礎編）／応用編
+let statShut=lsGet("fp1.statShut",[]);       // 科目・分類別の表でたたんでいる科目
+if(!Array.isArray(statShut))statShut=[];
+function foldStat(v){statShut=v;lsSet("fp1.statShut",v);render();}
 let calYM=null,calSel=null;                  // カレンダーで表示中の年月（[年,月0-11]）と選んだ日
 
-/* 集計（各肢の直近10回）: n＝解答数、ok＝正解数、done＝解いたことのある数、ng＝前回不正解の数、total＝件数、fl＝今のフラグの数（理解度）の合計 */
+/* 集計（各肢の直近8回）: n＝解答数、ok＝正解数、done＝解いたことのある数、ng＝前回不正解の数、total＝件数、fl＝今のフラグの数（理解度）の合計 */
 function agg(list){
   let n=0,ok=0,done=0,ng=0,fl=0;
   for(const it of list){const s=statOf(it.id);n+=s.n;ok+=s.ok;if(s.n)done++;if(s.last==="ng")ng++;fl+=Hist.level(it.id);}
@@ -27,13 +30,13 @@ const fmtMD=k=>{const d=new Date(k+"T00:00:00");return`${d.getMonth()+1}/${d.get
 const signed=n=>n>0?"+"+n:n<0?"−"+(-n):"±0";
 const rate1=(ok,n)=>(ok/n*100).toFixed(1)+"%";
 
-/* 日ごとの学習（月カレンダー）。mode＝"limb"／"past"、U＝単位（肢／問） */
+/* 日ごとの学習（月カレンダー）。mode＝MODES のキー、U＝単位（肢／問） */
 function calendarPanel(mode,U){
   const ds=dailyStats(mode),today=new Date(),tk=dayKey(today);
   if(!calYM)calYM=[today.getFullYear(),today.getMonth()];
   if(!calSel)calSel=tk;
   const[y,mo]=calYM,first=new Date(y,mo,1),days=new Date(y,mo+1,0).getDate();
-  const fk=mode==="past"?"fp":"fl";   // フラグ総数（その日の最後の値）
+  const fk="f"+MODES[mode].k;   // フラグ総数（その日の最後の値）
   const flagOf=k=>typeof Hist.daily[k]?.[fk]==="number"?Hist.daily[k][fk]:null;
   const g=h("div",{class:"cal"});
   WEEK.split("").forEach((w,i)=>g.append(h("div",{class:"cal-w"+(i===0?" sun":i===6?" sat":""),text:w})));
@@ -75,34 +78,40 @@ function calendarPanel(mode,U){
 function viewStats(){
   const s=h("section",{class:"view"});
   if(!ITEMS.length){s.append(emptyState());return s;}
-  const PAST=statMode==="past"&&PITEMS.length,L=PAST?PITEMS:ITEMS,U=PAST?"問":"肢";
+  const M=MODES[statMode]&&MODES[statMode].list().length?statMode:"limb",PAST=M!=="limb",L=MODES[M].list(),U=MODES[M].U;
   s.append(h("div",{class:"panel"},h("h2",{text:"表示する成績"}),h("div",{class:"radio"},
-    [["limb","一問一答"],["past","過去問（4択）"]].map(([v,l])=>h("button",{"aria-pressed":String((PAST?"past":"limb")===v),text:l,onclick:()=>{statMode=v;lsSet("fp1.statMode",v);render();}})))));
+    [["limb","一問一答"],["past","過去問（基礎編）"],...(OITEMS.length?[["oyo","過去問（応用編）"]]:[])].map(([v,l])=>h("button",{"aria-pressed":String(M===v),text:l,onclick:()=>{statMode=v;lsSet("fp1.statMode",v);render();}})))));
   // 全体
   const t=agg(L),big=(v,l)=>h("div",null,h("b",{text:v}),h("span",{text:l}));
-  s.append(h("div",{class:"panel"},h("h2",{text:PAST?"過去問の全体":"一問一答の全体"}),h("div",{class:"big"},
+  s.append(h("div",{class:"panel"},h("h2",{text:MODES[M].name+"の全体"}),h("div",{class:"big"},
     big(t.total,"収録"+U+"数"),
     big(t.done,"解いたことのある"+U),
-    big((pct(t.ok,t.n)??"–")+(t.n?"%":""),`正答率（各${U}の直近10回）`),
+    big((pct(t.ok,t.n)??"–")+(t.n?"%":""),`正答率（各${U}の直近8回）`),
     big(t.ng,"前回不正解"),
     big(L.reduce((a,it)=>a+Hist.level(it.id),0),`フラグ総数（最大 ${L.length*3}）`),
     ...[0,1,2,3].map(n=>big(L.filter(it=>Hist.level(it.id)===n).length,"フラグ "+n)))));
-  s.append(calendarPanel(PAST?"past":"limb",U));
+  s.append(calendarPanel(M,U));
   // 科目・分類別
   const tb=h("tbody");
   for(const c of CATS){
-    tb.append(rowCells(`${c.code} ${c.name}`,agg(L.filter(it=>it.cat===c.code)),"main",true));
-    for(const[sc,sn]of c.subs)tb.append(rowCells(sn,agg(L.filter(it=>it.sub===sc)),"sub",true));}
-  s.append(h("div",{class:"panel"},h("h2",{text:"科目・分類別"}),h("div",{class:"table-wrap"},h("table",null,thead("科目・分類",U,true),tb)),
+    const shut=statShut.includes(c.code);
+    tb.append(rowCells(h("button",{class:"fold","aria-expanded":String(!shut),onclick:()=>foldStat(toggleIn(statShut,c.code))},
+      h("span",{class:"car",text:shut?"▶":"▼"}),h("span",{text:`${c.code} ${c.name}`})),agg(L.filter(it=>it.cat===c.code)),"main",true));
+    if(!shut)for(const[sc,sn]of c.subs){
+      const l=L.filter(it=>it.sub===sc);
+      if(l.length)tb.append(rowCells(sn,agg(l),"sub",true));}}   // 応用編で問題の無い分類は出さない
+  const allShut=statShut.length===CATS.length;
+  s.append(h("div",{class:"panel"},h("div",{class:"panel-head"},h("h2",{text:"科目・分類別"}),
+      h("button",{class:"btn small",style:"margin-left:auto",text:allShut?"すべて開く":"すべてたたむ",onclick:()=>foldStat(allShut?[]:CATS.map(c=>c.code))})),h("div",{class:"table-wrap"},h("table",null,thead("科目・分類",U,true),tb)),
     h("p",{class:"hint",text:"色は 75%以上・50%以上・50%未満 の目安です（合格基準とは関係ありません）。"}),
     h("p",{class:"hint",text:`「フラグ」は、残り／総数です。残りは各${U}の今のフラグの数（理解度 0〜3）の合計、総数は${U}数×3（すべてフラグ 3 のとき）です。右端はその割合です。`})));
   const exams=[...new Set(L.map(examKey))].sort().reverse();
-  if(PAST)s.append(scoreTable(exams));
+  if(PAST)s.append(scoreTable(exams,M));
   s.append(h("div",{class:"panel"},h("h2",{text:"試験回別"}),h("div",{class:"table-wrap"},h("table",null,thead("試験回",U),
     h("tbody",null,exams.map(k=>rowCells(examLabel(k),agg(L.filter(it=>examKey(it)===k)))))))));
   s.append(
     confirmPanel({key:"inc",title:"フラグをすべて +1",
-      hint:"一問一答の全肢と過去問の全問題のフラグを1つずつ増やします（3 のものは 3 のまま）。解答履歴は変わりません。",
+      hint:"一問一答の全肢と過去問（基礎編・応用編）の全問題のフラグを1つずつ増やします（3 のものは 3 のまま）。解答履歴は変わりません。",
       open:"フラグをすべて +1",ask:"すべてのフラグを +1 します。元に戻せません。",yes:"+1 する",
       run:()=>Hist.setAllLevels(v=>v+1),done:"フラグをすべて +1 しました",fail:"変更できませんでした"}),
     confirmPanel({key:"reset",title:"履歴のリセット",danger:true,
@@ -112,15 +121,16 @@ function viewStats(){
       run:()=>Hist.clearAll(),done:"履歴を消去しました",fail:"消去できませんでした"}),
     transferPanel());
   return s;}
-function scoreTable(exams){   // 過去問の1回分の得点（直近10回）
+function scoreTable(exams,M){   // 過去問の1回分の得点（直近10回）
+  const O=M==="oyo",val=x=>O?pct(x.b,x.bn):x.c*2,un=O?"%":"";
   const tb=h("tbody");
   for(const k of exams){
-    const sc=Hist.scores[k]||[],best=sc.length?Math.max(...sc.map(x=>x.c)):null,last=sc[sc.length-1];
-    tb.append(h("tr",null,h("td",{text:examLabel(k)}),h("td",{class:"r num",text:sc.length||""}),h("td",{class:"r num",text:last?`${last.c*2}`:"–"}),
-      h("td",{class:"r num",text:best!=null?`${best*2}`:"–"}),h("td",{class:"num",style:"font-size:.78rem;color:var(--muted)",text:sc.map(x=>x.c*2).join("・")})));}
+    const sc=Hist.scores[scoreKey(k,M)]||[],best=sc.length?Math.max(...sc.map(val)):null,last=sc[sc.length-1];
+    tb.append(h("tr",null,h("td",{text:examLabel(k)}),h("td",{class:"r num",text:sc.length||""}),h("td",{class:"r num",text:last?`${val(last)}${un}`:"–"}),
+      h("td",{class:"r num",text:best!=null?`${best}${un}`:"–"}),h("td",{class:"num",style:"font-size:.78rem;color:var(--muted)",text:sc.map(val).join("・")})));}
   return h("div",{class:"panel"},h("h2",{text:"1回分の得点（直近10回）"}),h("div",{class:"table-wrap"},h("table",null,
     h("thead",null,h("tr",null,h("th",{text:"試験回"}),h("th",{class:"r",text:"回数"}),h("th",{class:"r",text:"前回"}),h("th",{class:"r",text:"最高"}),h("th",{text:"推移（古い順）"}))),tb)),
-    h("p",{class:"hint",text:"点数は1問2点の換算点（100点満点。2024年度第2回は出題しない2問を除く96点満点）。配点は公表されていないため参考値です。「出題」タブの「1回分を通して解く」から解くと記録されます。"}));}
+    h("p",{class:"hint",text:O?"正解した欄の割合です。配点は公表されていないため、点数には換算していません。「出題」タブの「1回分を通して解く」から解くと記録されます。":"点数は1問2点の換算点（100点満点。2024年度第2回は出題しない2問を除く96点満点）。配点は公表されていないため参考値です。「出題」タブの「1回分を通して解く」から解くと記録されます。"}));}
 /* 確認をはさむ操作のパネル（フラグ+1・リセット）。押すと確認を出し（pendingConfirm に key を入れる）、確認で実行。
    ask2 があれば2回確認する（key+"2"）。2回目は連打で進まないよう、実行ボタンと「やめる」の並びを逆にし、1回目のボタンと同じ位置に実行ボタンが来ないよう yes は短くする */
 function confirmPanel(o){
@@ -154,5 +164,5 @@ function transferPanel(){   // 書き出し・取り込み（claude.ai 版と PW
   p.append(h("div",{class:"row"},h("button",{class:"btn",text:"書き出す",onclick:doExport})),out,
     h("label",{for:"importText",class:"label",text:"取り込む内容"}),inp,
     h("div",{class:"row"},h("button",{class:"btn primary",text:"取り込む",onclick:doImport}),
-      h("span",{class:"hint",text:"同じ肢の履歴は合わせて直近10回を残し、フラグは取り込む内容で上書きします。"})));
+      h("span",{class:"hint",text:"同じ肢の履歴は合わせて直近8回を残し、フラグは取り込む内容で上書きします。"})));
   return p;}

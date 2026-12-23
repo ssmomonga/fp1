@@ -1,6 +1,6 @@
 /* FP1級 過去問ドリル：解答履歴・フラグ・得点・日ごとの記録の保存と同期（claude.ai の db／Firebase／端末）、苦手度、PWA 版の起動 */
 "use strict";
-/* ---------- 解答履歴（実施回ごとに1ドキュメント、各肢の直近10回） ----------
+/* ---------- 解答履歴（実施回ごとに1ドキュメント、各肢の直近8回） ----------
    doc "h-202601" = { h: { "202601-k01-1": [[1, 1767225600], [0, ...]] } }  (古い→新しい) */
 /* 通信を減らすため、○×・フラグの変更はいったん端末内（pending）にため、「次の肢へ」などでまとめてサーバーに書き込む。
    pending はブラウザを閉じても失われないよう localStorage（fp1.pending）にも保存し、次回起動時に送る。 */
@@ -75,7 +75,7 @@ const Hist={
     },e=>{clearTimeout(timer);this.loaded=true;this._ready();setNote("履歴の保存先エラー（"+e.code+"）");render();});
   },
 
-  get(id){return this.docs[id.slice(0,6)]?.[id]||[];},
+  get(id){return(this.docs[id.slice(0,6)]?.[id]||[]).slice(-HIST_MAX);},   // 以前の10回分が残っていても新しい8回だけ使う（保存は次に解いたとき8回になる）
   /* 変更を残す。サーバーのときは pending を端末に保存（送信は flush）、端末のときは指定した記録を保存 */
   persist(...props){
     if(this.mode==="db")this.savePending();
@@ -88,7 +88,7 @@ const Hist={
     if(this.mode==="db")this.pending[k][key]=v;},
 
   exportData(){return{app:"fp1",v:1,exportedAt:new Date().toISOString(),h:this.docs,f:this.flags,l:this.levels,s:this.scores,d:this.daily};},
-  /* 取り込み。履歴と得点は時刻で重複を除いて合わせ、直近10回を残す。フラグは取り込む側の値で上書き。
+  /* 取り込み。履歴と得点は時刻で重複を除いて合わせ、直近の回（履歴8回・得点10回）を残す。フラグは取り込む側の値で上書き。
      日ごとの記録は解答数の多いほうを残す（二重に数えない）。戻り値は取り込んだ履歴の件数 */
   async importData(o){
     if(!o||o.app!=="fp1"||typeof o.h!=="object")throw new Error("形式が違います");
@@ -105,30 +105,39 @@ const Hist={
     for(const[id,v]of Object.entries(o.f||{}))if(hasItem(id)&&(v===0||v===1))this.setOne("flags","f",id,v);
     for(const[id,v]of Object.entries(o.l||{}))if(hasItem(id)&&[0,1,2,3].includes(v))this.setOne("levels","l",id,v);
     for(const[ek,arr]of Object.entries(o.s||{})){
-      if(!/^\d{6}$/.test(ek)||!Array.isArray(arr))continue;
+      if(!/^\d{6}o?$/.test(ek)||!Array.isArray(arr))continue;
       const valid=arr.filter(x=>x&&typeof x.c==="number"&&typeof x.n==="number"&&typeof x.t==="number");
       this.setOne("scores","s",ek,mergeByTime(this.scores[ek]||[],valid,x=>x.t,x=>x.t,SCORE_MAX));}
     for(const[day,v]of Object.entries(o.d||{})){
       if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!v||typeof v!=="object")continue;
       const cur=this.daily[day]||{},nv={...cur};
-      for(const m of["l","p"]){
+      for(const m of["l","p","o"]){
         const cnt=+v[m]||0,okN=+v[m+"o"]||0;
         if(cnt>(+cur[m]||0)){nv[m]=cnt;nv[m+"o"]=Math.min(okN,cnt);}}
-      for(const m of["fl","fp"])if(cur[m]==null&&typeof v[m]==="number")nv[m]=v[m];   // フラグ総数は、こちらに無い日だけ取り込む
+      for(const m of["fl","fp","fo"])if(cur[m]==null&&typeof v[m]==="number")nv[m]=v[m];   // フラグ総数は、こちらに無い日だけ取り込む
       this.setOne("daily","d",day,nv);}
     this.persist(...Object.keys(LOCAL_KEYS));
     if(this.mode==="db")await this.flush();
     return n;},
 
-  addScore(ek,c,n){   // 1回分を解き終えたときの得点。通信しない（次の flush で送る）
-    this.setOne("scores","s",ek,[...(this.scores[ek]||[]),{c,n,t:nowSec()}].slice(-SCORE_MAX));
+  addScore(ek,score){   // 1回分を解き終えたときの得点。通信しない（次の flush で送る）
+    this.setOne("scores","s",ek,[...(this.scores[ek]||[]),{...score,t:nowSec()}].slice(-SCORE_MAX));
     this.persist("scores");},
-  record(id,ok){   // 解答を1つ記録する。通信しない
-    const ek=id.slice(0,6),arr=[...this.get(id),[ok?1:0,nowSec()]].slice(-HIST_MAX);
+  setHist(id,arr){
+    const ek=id.slice(0,6);
     this.docs[ek]={...(this.docs[ek]||{}),[id]:arr};
-    if(this.mode==="db")(this.pending.h[ek]=this.pending.h[ek]||{})[id]=arr;
+    if(this.mode==="db")(this.pending.h[ek]=this.pending.h[ek]||{})[id]=arr;},
+  amendLast(id,ok){   // 直前の記録の正誤を直す（応用編で自分で○×を直したとき）。日ごとの正解数も合わせる
+    const arr=this.get(id),last=arr[arr.length-1];
+    if(!last||!!last[0]===ok)return;
+    this.setHist(id,[...arr.slice(0,-1),[ok?1:0,last[1]]]);
+    const day=dayKey(new Date(last[1]*1000)),m=MODES[modeOfId(id)].k,cur=this.daily[day]||{};
+    this.setOne("daily","d",day,{...cur,[m+"o"]:Math.max(0,(+cur[m+"o"]||0)+(ok?1:-1))});
+    this.persist("docs","daily");},
+  record(id,ok){   // 解答を1つ記録する。通信しない
+    this.setHist(id,[...this.get(id),[ok?1:0,nowSec()]].slice(-HIST_MAX));
     // 日ごとの解答数・正解数（端末の日付）
-    const day=dayKey(new Date()),m=isPastId(id)?"p":"l",cur=this.daily[day]||{};
+    const day=dayKey(new Date()),m=MODES[modeOfId(id)].k,cur=this.daily[day]||{};
     this.setOne("daily","d",day,{...cur,[m]:(+cur[m]||0)+1,[m+"o"]:(+cur[m+"o"]||0)+(ok?1:0)});
     this.persist("docs","daily");},
   // フラグ＝理解度 0〜3（2026-12-14 から）。levels に記録が無い肢は、旧フラグから決める（フラグあり＝3・外した肢＝2）。旧 flags の記録は変えない
@@ -138,15 +147,12 @@ const Hist={
     return this.flags[id]===0?2:3;},
   setLevel(id,v){   // 通信しない
     this.setOne("levels","l",id,v);this.persist("levels");return v;},
-  // 今日のフラグ総数（理解度の合計）を日ごとの記録に残す。fl＝一問一答の肢、fp＝過去問の問題。値が変わったときだけ書く（通信は次の flush）
+  // 今日のフラグ総数（理解度の合計）を日ごとの記録に残す。fl＝一問一答の肢、fp＝過去問の問題、fo＝応用編の問。値が変わったときだけ書く（通信は次の flush）
   snapFlags(){
     if(!this.loaded||!ITEMS.length)return;
-    let fl=0,fp=0;
-    for(const it of ITEMS)fl+=this.level(it.id);
-    for(const it of PITEMS)fp+=this.level(it.id);
-    const day=dayKey(new Date()),cur=this.daily[day]||{};
-    if(cur.fl===fl&&(cur.fp===fp||!PITEMS.length))return;
-    const nv={...cur,fl};if(PITEMS.length)nv.fp=fp;
+    const day=dayKey(new Date()),cur=this.daily[day]||{},nv={...cur};
+    for(const M of Object.values(MODES))if(M.list().length)nv["f"+M.k]=M.list().reduce((a,it)=>a+this.level(it.id),0);
+    if(Object.keys(nv).every(k=>nv[k]===cur[k]))return;
     this.setOne("daily","d",day,nv);this.persist("daily");},
 
   /* ためた変更をまとめて書き込む（変更のあった記録だけ。履歴は試験回ごと、ほかは1つの記録）。失敗分は pending に戻して次の機会に再送 */
@@ -181,7 +187,7 @@ const Hist={
     await this.setAllLevels(()=>3);},
   async setAllLevels(fn){   // 一問一答の全肢と過去問の全問題のフラグを fn(今の値) にして、すぐ書き込む
     let n=0;
-    for(const it of[...ITEMS,...PITEMS]){
+    for(const it of[...ITEMS,...PITEMS,...OITEMS]){
       const v=Math.max(0,Math.min(3,fn(this.level(it.id))));
       if(this.levels[it.id]!==v){this.setOne("levels","l",it.id,v);n++;}}
     this.persist("levels");
@@ -190,18 +196,17 @@ const Hist={
 };
 // 画面を閉じる・別アプリに切り替えるときは、未送信分を送っておく（送れなくても次回起動時に送る）
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")Hist.flush();});
-/* 1つの肢（問題）の直近10回: n＝解答数、ok＝正解数、last＝前回の正誤、arr＝履歴 */
+/* 1つの肢（問題）の直近8回: n＝解答数、ok＝正解数、last＝前回の正誤、arr＝履歴 */
 function statOf(id){
   const a=Hist.get(id),n=a.length,ok=a.reduce((s,x)=>s+x[0],0);
   return{n,ok,last:n?(a[n-1][0]?"ok":"ng"):null,arr:a};}
-const isPastId=id=>!/-k\d+-[^-]+$/.test(id);   // 肢 id は 202601-k01-1、過去問の問題 id は 202601-k01
 const dayKey=d=>`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;   // 端末の日付 "YYYY-MM-DD"
-/* 日ごとの解答数 {日付: {n, ok}}：記録（daily）があればそれを、記録を始める前の日は解答履歴（各肢の直近10回）から数えた値を使う。
+/* 日ごとの解答数 {日付: {n, ok}}：記録（daily）があればそれを、記録を始める前の日は解答履歴（各肢の直近8回）から数えた値を使う。
    両方ある日は解答数の多いほう */
 function dailyStats(mode){
-  const out={},m=mode==="past"?"p":"l";
+  const out={},m=MODES[mode].k;
   for(const docm of Object.values(Hist.docs))for(const[id,arr]of Object.entries(docm||{})){
-    if(isPastId(id)!==(mode==="past")||!Array.isArray(arr))continue;
+    if(modeOfId(id)!==mode||!Array.isArray(arr))continue;
     for(const x of arr){
       if(!Array.isArray(x))continue;
       const k=dayKey(new Date(x[1]*1000)),o=out[k]||(out[k]={n:0,ok:0});
@@ -210,7 +215,7 @@ function dailyStats(mode){
     const n=+v?.[m]||0;
     if(n&&n>=(out[k]?.n||0))out[k]={n,ok:+v[m+"o"]||0};}
   return out;}
-/* 苦手度（0〜1）。直近10回の誤答率（新しい解答ほど重い。1つ前ごとに重み0.75倍）を 0.6、フラグの数（0〜3）を 0.4 の割合で合わせる。
+/* 苦手度（0〜1）。直近8回の誤答率（新しい解答ほど重い。1つ前ごとに重み0.75倍）を 0.6、フラグの数（0〜3）を 0.4 の割合で合わせる。
    解答が少ない肢は誤答率を0.5に寄せる（1回だけの結果で極端にならないように）。まだ解いていない肢は誤答率0.5 */
 function weakness(id){
   const a=Hist.get(id),n=a.length;
@@ -221,9 +226,17 @@ function weakness(id){
     const c=Math.min(1,n/3);
     e=(we/ws)*c+0.5*(1-c);}
   return 0.6*e+0.4*Hist.level(id)/3;}
-/* 苦手度で重み付けした無作為抽出（重み＝0.05＋苦手度²。重複なし。Efraimidis–Spirakis 法）。選ばれやすいものほど前に並ぶ */
-function weakPick(list,n){
-  return list.map(it=>({it,k:Math.log(Math.random())/(0.05+weakness(it.id)**2)}))
+/* 最近正解した問題を出にくくする割合（2026-12-23）。最後の解答が正解なら、正解した直後は 0.1、7日かけて 1 に戻る。
+   最後の解答が不正解、または未解答なら下げない（1）。苦手度の表示は変えない */
+const REST_DAYS=7;
+function restFactor(id,now=nowSec()){
+  const a=Hist.get(id),last=a[a.length-1];
+  if(!last||!last[0])return 1;
+  return 0.1+0.9*Math.min(1,Math.max(0,now-last[1])/(REST_DAYS*86400));}
+const pickWeight=id=>(0.05+weakness(id)**2)*restFactor(id);   // 選ばれやすさ
+/* 苦手度で重み付けした無作為抽出（重み＝（0.05＋苦手度²）×最近正解した問題を下げる割合。重複なし。Efraimidis–Spirakis 法）。選ばれやすいものほど前に並ぶ */
+function weakPick(list,n,w=it=>pickWeight(it.id)){
+  return list.map(it=>({it,k:Math.log(Math.random())/w(it)}))
     .sort((a,b)=>b.k-a.k).slice(0,n).map(x=>x.it);}
 
 /* ---------- PWA 版（GitHub Pages で公開）用 ---------- */

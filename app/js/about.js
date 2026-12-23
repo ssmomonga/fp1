@@ -52,12 +52,13 @@ function viewAbout(){
   if(IS_PWA)s.append(pwaPanel());else s.append(homePanel(),pwaPanel());
   const p=h("div",{class:"panel"},h("h2",{text:"問題番号の読み方"}),
     h("p",{class:"num",style:"font-size:1.2rem;margin:0",text:"202601-k01-1"}),
-    h("p",{class:"hint",text:"2026年度・第1回（5月）・基礎編の問1・1肢目。第2回は9月、第3回は翌年1月の試験です。計算問題や組み合わせ問題は、一肢ずつ○×で答えられる形に作り直しています。"}));
+    h("p",{class:"hint",text:"2026年度・第1回（5月）・基礎編の問1・1肢目。第2回は9月、第3回は翌年1月の試験です。計算問題や組み合わせ問題は、一肢ずつ○×で答えられる形に作り直しています。"}),
+    h("p",{class:"hint",text:"202602-o51 のように「o」が付くものは、応用編の問51です。応用編は設例1つに3問が付き、記述式で出題します。"}));
   const p2=h("div",{class:"panel"},h("h2",{text:"解答と解説について"}),
     h("p",{class:"hint",text:"解説は過去問をもとに独自に作成したものです。正解は現行法で判定しており、試験当時と正解が変わった肢には「法改正等の注意」として当時の正解と理由を示しています。作成時点で把握できていない改正がありうるため、最新の法令・税制は公式情報で確認してください。"}));
   const p3=h("div",{class:"panel"},h("h2",{text:"収録状況"}),
-    h("div",{class:"table-wrap"},h("table",null,h("thead",null,h("tr",null,h("th",{text:"試験回"}),h("th",{class:"r",text:"問題数"}),h("th",{class:"r",text:"肢数"}),h("th",{class:"r",text:"法改正注意"}))),
+    h("div",{class:"table-wrap"},h("table",null,h("thead",null,h("tr",null,h("th",{text:"試験回"}),h("th",{class:"r",text:"問題数"}),h("th",{class:"r",text:"応用編"}),h("th",{class:"r",text:"肢数"}),h("th",{class:"r",text:"法改正注意"}))),
       h("tbody",null,[...new Set(ITEMS.map(examKey))].sort().reverse().map(k=>{const l=ITEMS.filter(it=>examKey(it)===k);
-        return h("tr",null,h("td",{text:examLabel(k)}),h("td",{class:"r num",text:new Set(l.map(x=>x.q)).size}),h("td",{class:"r num",text:l.length}),h("td",{class:"r num",text:l.filter(x=>x.law).length||""}));})))),
+        return h("tr",null,h("td",{text:examLabel(k)}),h("td",{class:"r num",text:new Set(l.map(x=>x.q)).size}),h("td",{class:"r num",text:OITEMS.filter(it=>examKey(it)===k).length||""}),h("td",{class:"r num",text:l.length}),h("td",{class:"r num",text:l.filter(x=>x.law).length||""}));})))),
     ITEMS.length?null:h("p",{class:"hint",text:"まだ収録されていません。"}));
   s.append(p,p2,p3);return s;}

@@ -1,7 +1,7 @@
 {
   "name": "FP1級 過去問ドリル",
   "short_name": "FP1過去問",
-  "description": "FP1級 学科・基礎編の過去問を一肢一答（○×）で学習するアプリ",
+  "description": "FP1級 学科試験（基礎編・応用編）の過去問を学習するアプリ",
   "lang": "ja",
   "start_url": "./#drill",
   "scope": "./",

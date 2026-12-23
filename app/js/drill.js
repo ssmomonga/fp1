@@ -2,7 +2,7 @@
 "use strict";
 /* ---------- 状態 ---------- */
 /* 出題設定の絞り込み条件（端末に保存） */
-const F=Object.assign({mode:"limb",exams:[],lv:[],pick:"random",type:"",subs:[],count:"20"},lsGet("fp1.filter2",{}));
+const F=Object.assign({mode:"limb",exams:[],lv:[],pick:"random",type:"",subs:[],count:"20",ocount:"1"},lsGet("fp1.filter2",{}));
 delete F.flag;delete F.rate;delete F.last;   // 廃止した絞り込み（旧フラグ・正答率・前回。2026-12-15）が保存されていれば消す
 if(!Array.isArray(F.lv))F.lv=[];
 /* 出題順 F.pick＝"random"｜"weak"（苦手問題を優先）｜"seq"（試験回・問題番号順）。
@@ -39,7 +39,7 @@ function saveSession(){
   if(!quiz||quiz.done)return;
   if(!quiz.sid)quiz.sid="s"+Date.now()+Math.random().toString(36).slice(2,6);
   const rec={sid:quiz.sid,name:quiz.name||"",f:quiz.f||null,mode:quiz.mode||"limb",exam:quiz.exam||null,
-    list:quiz.list,i:quiz.i,picked:quiz.picked,results:quiz.results,passed:quiz.passed||[],savedAt:Date.now()};
+    list:quiz.list,i:quiz.i,picked:quiz.picked,draft:quiz.draft||null,results:quiz.results,passed:quiz.passed||[],savedAt:Date.now()};
   lsSet(SKEY,[rec,...rawSessions().filter(x=>x.sid!==quiz.sid)].sort(bySaved).slice(0,SMAX));}
 function clearSession(sid){if(sid)lsSet(SKEY,rawSessions().filter(x=>x.sid!==sid));}
 function normSession(s){   // 保存された中断データを確かめて、再開できる形にする（再開できなければ null）
@@ -48,16 +48,16 @@ function normSession(s){   // 保存された中断データを確かめて、�
   if(s.picked!=null)i++;           // 解答直後に閉じた場合は次の肢から
   if(i>=s.list.length||!s.list.slice(i).some(id=>hasItem(id)))return null;
   return{sid:s.sid,name:typeof s.name==="string"?s.name:"",f:s.f&&typeof s.f==="object"?s.f:null,
-    mode:s.mode==="past"?"past":"limb",exam:typeof s.exam==="string"?s.exam:null,list:s.list,i,picked:null,
+    mode:MODES[s.mode]?s.mode:"limb",draft:s.draft&&s.draft.id===s.list[i]&&Array.isArray(s.draft.v)?s.draft:null,exam:typeof s.exam==="string"?s.exam:null,list:s.list,i,picked:null,
     results:s.results.filter(r=>r&&hasItem(r.id)),passed:(Array.isArray(s.passed)?s.passed:[]).filter(id=>hasItem(id)),savedAt:s.savedAt};}
 function loadSessions(){return rawSessions().map(normSession).filter(Boolean).sort(bySaved);}
 const fmtWhen=t=>{try{const d=new Date(t);return`${d.getMonth()+1}/${d.getDate()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;}catch{return"";}};
 
 /* 中断データの名前（2026-12-16）。出題設定の絞り込み条件から自動で付ける。例「一問一答／26年度1回／金融／計算／苦手優先」 */
 const CSHORT={A:"ライフ",B:"リスク",C:"金融",D:"タックス",E:"不動産",F:"相続"};
-const shortExam=k=>`${k.slice(2,4)}年度${+k.slice(4)}回`;
+const shortExam=k=>`${k.slice(2,4)}年度${+k.slice(4,6)}回`;   // 得点の記録名（応用編は "202602o"）でもよい
 function filterName(){
-  const parts=[F.mode==="past"?"過去問":"一問一答"];
+  const parts=[{past:"過去問",oyo:"応用編"}[F.mode]||"一問一答"];
   if(F.exams.length===1)parts.push(shortExam(F.exams[0]));
   else if(F.exams.length>1)parts.push(`${F.exams.length}回分`);
   if(F.subs.length){
@@ -74,7 +74,7 @@ function filterName(){
   if(F.pick==="weak")parts.push("苦手優先");
   return parts.join("／");}
 // 出題を始めたときの絞り込み条件（2026-12-18）。中断データに一緒に保存し、続きから再開するとこの条件を出題設定に戻す
-const FKEYS=["mode","exams","subs","type","lv","pick","count"];
+const FKEYS=["mode","exams","subs","type","lv","pick","count","ocount"];
 const clone=x=>JSON.parse(JSON.stringify(x));
 const snapF=()=>clone(Object.fromEntries(FKEYS.map(k=>[k,F[k]])));
 function restoreF(f){
@@ -109,9 +109,10 @@ function emptyState(){
     h("p",{class:"hint",text:err?"ページを開き直してください。直らない場合は Claude に知らせてください。":"過去問PDFから一肢一答の問題を作成中です。収録が済むと、ここから出題できるようになります。"})));}
 
 /* ---------- 出題設定 ---------- */
-const isPast=()=>F.mode==="past";
-const pool=()=>isPast()?PITEMS:ITEMS;      // 出題の対象（一問一答＝肢、過去問＝問題）
-const unit=()=>isPast()?"問":"肢";
+if(!MODES[F.mode])F.mode="limb";
+const isPast=()=>F.mode==="past",isOyo=()=>F.mode==="oyo";
+const pool=()=>MODES[F.mode].list();      // 出題の対象（一問一答＝肢、過去問＝問題、応用編＝問。応用編は設例ごとに3問まとめて出す）
+const unit=()=>MODES[F.mode].U;
 function filtered(){
   const ex=new Set(F.exams),sb=new Set(F.subs);
   return pool().filter(it=>{
@@ -135,24 +136,26 @@ function viewDrill(){
   const P=pool(),U=unit();
   const exams=[...new Set(P.map(examKey))].sort().reverse();
   s.append(...[accountPanel(),resumePanel(),homeBanner(),
-    modePanel(),isPast()?fullExamPanel(P,exams):null,examPanel(P,exams),catPanel(P,U),typePanel(P,U),flagPanel(P,U),orderPanel(U),countPanel(U),
+    modePanel(),isPast()||(isOyo()&&P.length)?fullExamPanel(P,exams):null,examPanel(P,exams),catPanel(P,U),typePanel(P,U),flagPanel(P,U),orderPanel(U),countPanel(U),
     startBar(P,U)].filter(Boolean));
   return s;}
 function modePanel(){
-  return h("div",{class:"panel"},panelHead("出題モード",`一問一答 ${ITEMS.length}肢・過去問 ${PITEMS.length}問`),
-    radio("mode",[["limb","一問一答（肢ごとに○×）"],["past","過去問（4択）"]]),
-    hint(isPast()
+  return h("div",{class:"panel"},panelHead("出題モード",`一問一答 ${ITEMS.length}肢・基礎編 ${PITEMS.length}問・応用編 ${OITEMS.length}問`),
+    radio("mode",[["limb","一問一答（肢ごとに○×）"],["past","過去問（基礎編・4択）"],["oyo","過去問（応用編・記述）"]]),
+    hint(isOyo()
+      ?"設例を読み、続けて3問に答えます。空欄や計算の答えを入力すると、欄ごとに自動で○×を付けます（全角・半角やカンマの違いは問いません）。書き方の違いで×になったときは、自分で○に直せます。すべての欄が合うと、その問は正解です。"
+      :isPast()
       ?"試験と同じ4択で出題します。答えると正解と各肢の解説が表示されます。法改正で正解が変わった2問（2024年9月 問10・問30）は出題しません。履歴とフラグは一問一答とは別に記録します。"
       :"選択肢を1つずつ、適切（○）か不適切（×）かで答えます。"));}
 function fullExamPanel(P,exams){   // 過去問モードだけ：1回分を通して解く
   const row=k=>{
-    const sc=Hist.scores[k]||[],last=sc[sc.length-1];
+    const sc=Hist.scores[scoreKey(k,F.mode)]||[],last=sc[sc.length-1];
     const info=last?`前回 ${fmtScore(last)}・${fmtDate(last.t)}${sc.length>1?`（${sc.length}回）`:""}`:`未実施（${P.filter(it=>examKey(it)===k).length}問）`;
     return h("div",{class:"qitem",style:"align-items:center"},
       h("div",{style:"min-width:0"},h("div",{text:examLabel(k)}),h("div",{class:"hint num",text:info})),
-      h("button",{class:"btn small primary",text:"解く",onclick:()=>startQuiz(examQuestions(k).map(x=>x.id),"past",`過去問／${shortExam(k)}を通して`)}));};
+      h("button",{class:"btn small primary",text:"解く",onclick:()=>startQuiz(examQuestions(k,F.mode).map(x=>x.id),F.mode,`${isOyo()?"応用編":"過去問"}／${shortExam(k)}を通して`)}));};
   return h("div",{class:"panel"},h("h2",{text:"1回分を通して解く（得点を記録）"}),
-    hint("試験回の全問を問1から順に出題します。最後まで解くと得点（正解数と1問2点の換算点）を記録し、試験回ごとに直近10回分を残します。"),
+    hint(isOyo()?"試験回の全15問を問51から順に出題します。最後まで解くと、正解した問と欄の数を記録し、試験回ごとに直近10回分を残します。":"試験回の全問を問1から順に出題します。最後まで解くと得点（正解数と1問2点の換算点）を記録し、試験回ごとに直近10回分を残します。"),
     h("div",{class:"qlist"},exams.map(row)));}
 function examPanel(P,exams){   // 試験年度と回
   return h("div",{class:"panel"},
@@ -179,7 +182,7 @@ function catPanel(P,U){   // 科目と分類（科目ごとの折りたたみ。
 function typePanel(P,U){   // 問題の種類（計算問題）
   const nCalc=P.filter(it=>it.calc).length;
   return h("div",{class:"panel"},panelHead("問題の種類",`計算問題 ${nCalc}${U}・計算問題以外 ${P.length-nCalc}${U}`),radio("type",TYPE_OPTS),
-    hint(isPast()?"計算問題は、金額・利回りなどを計算して答える問題です。":"計算問題は、金額・利回りなどの計算結果が正しいかを答える肢です。"));}
+    hint(U==="問"?"計算問題は、金額・利回りなどを計算して答える問題です。":"計算問題は、金額・利回りなどの計算結果が正しいかを答える肢です。"));}
 function flagPanel(P,U){   // フラグ（理解度）0〜3 の複数選択
   const nLv=[0,0,0,0];for(const it of P)nLv[Hist.level(it.id)]++;
   return h("div",{class:"panel"},
@@ -190,29 +193,31 @@ function orderPanel(U){   // 出題順（2026-12-23 に「苦手問題」と過�
   const nWeak=filtered().filter(it=>weakness(it.id)>=0.6).length;
   return h("div",{class:"panel"},panelHead("出題順",`苦手度60以上 ${nWeak}${U}`),
     radio("pick",[["random","ランダム"],["weak","苦手問題を優先"],["seq","試験回・問題番号順"]]),
-    hint(F.pick==="weak"?`絞り込んだ${U}の中から、苦手度の高い${U}ほど選ばれやすくなります（高い順にそのまま出すのではなく、低い${U}もときどき混ざります）。苦手度（0〜100）は、直近10回の正答率（新しい解答ほど重く数えます）とフラグの数から計算します。まだ解いていない${U}は、正答率を50%とみなします。`
+    hint(F.pick==="weak"?`絞り込んだ${U}の中から、苦手度の高い${U}ほど選ばれやすくなります（高い順にそのまま出すのではなく、低い${U}もときどき混ざります）。苦手度（0〜100）は、直近8回の正答率（新しい解答ほど重く数えます）とフラグの数から計算します。まだ解いていない${U}は、正答率を50%とみなします。最後に正解した${U}は、正解した直後は選ばれやすさを10分の1に下げ、${REST_DAYS}日かけて元に戻します。`
       :F.pick==="seq"?`古い試験回から順に、問1から出題します。出題数を絞ると、条件に合う${U}の先頭からその数だけ出題します。`
       :`絞り込んだ${U}の中から、ランダムに出題します。`));}
 function countPanel(U){   // 出題数
   return h("div",{class:"panel"},h("h2",{text:"出題数"}),
-    radio("count",[["10","10"+U],["20","20"+U],["50","50"+U],["100","100"+U],["all","全部"]]));}
+    isOyo()?radio("ocount",[["1","1題"],["2","2題"],["3","3題"],["5","5題"],["all","全部"]]):radio("count",[["10","10"+U],["20","20"+U],["50","50"+U],["100","100"+U],["all","全部"]]),
+    isOyo()?hint("1題は、設例1つと、それに付いた3問です。上の条件に合う問を1つでも含む設例から、3問まとめて出題します。"):null);}
 function pickQuestions(list,n){   // 出題する n 件を選んで並べる
+  if(isOyo())return pickSets(list,n);
   if(F.pick==="weak")return weakPick(list,n);
   if(F.pick==="seq")return list.slice().sort((a,b)=>a.id.localeCompare(b.id,"en",{numeric:true})).slice(0,n);   // id＝年度回-問-肢
   return shuffle(list).slice(0,n);}
 function startBar(P,U){   // 画面下に固定の開始ボタン
-  const list=filtered(),n=F.count==="all"?list.length:Math.min(list.length,+F.count);
+  const O=isOyo(),list=filtered(),max=O?setsOf(list).length:list.length,cnt=O?F.ocount:F.count,n=cnt==="all"?max:Math.min(max,+cnt);
   const ss=loadSessions();
   return h("div",{class:"start-bar"},
-    h("button",{class:"btn primary",disabled:!n,text:n?`${n}${U}を解く`:`条件に合う${U}がありません`,onclick:()=>startQuiz(pickQuestions(list,n).map(x=>x.id),F.mode,filterName())}),
-    h("span",{class:"avail",text:`条件に合う${U} ${list.length} / ${P.length}`}),
+    h("button",{class:"btn primary",disabled:!n,text:n?(O?`${n}題（${n*3}問）を解く`:`${n}${U}を解く`):`条件に合う${U}がありません`,onclick:()=>startQuiz(pickQuestions(list,n).map(x=>x.id),F.mode,filterName())}),
+    h("span",{class:"avail",text:O?`条件に合う設例 ${max} / ${setsOf(P).length}題`:`条件に合う${U} ${list.length} / ${P.length}`}),
     ss.length>=SMAX?h("span",{class:"hint",style:"width:100%",text:`新しく解き始めると、いちばん古い中断（${fmtWhen(ss[ss.length-1].savedAt)}）は破棄されます（中断は${SMAX}つまで）。`}):null);}
 function resumePanel(){   // 中断中の出題（新しい順。先頭の「続きから」だけ強調）
   const list=loadSessions();if(!list.length)return null;
   const p=h("div",{class:"panel resume"},h("span",{class:"msg"},h("b",{text:`中断中の出題（${list.length}／${SMAX}）`})));
   list.forEach((ss,k)=>{
     const okN=ss.results.filter(r=>r.ok).length;
-    const nm=ss.name||(ss.mode==="past"?(ss.exam?`過去問／${shortExam(ss.exam)}を通して`:"過去問"):"一問一答");
+    const nm=ss.name||(ss.mode==="oyo"?"応用編":ss.mode==="past"?(ss.exam?`過去問／${shortExam(ss.exam)}を通して`:"過去問"):"一問一答");
     const info=`${fmtWhen(ss.savedAt)} に中断・${ss.i+1}／${ss.list.length}問目から（正解 ${okN} / ${ss.results.length}問${ss.passed.length?`・パス ${ss.passed.length}問`:""}）`;
     const row=h("div",{class:"rsm"},h("b",{class:"rsm-n",text:nm}),h("span",{class:"num rsm-t",text:info}));
     if(pendingDiscard===ss.sid)row.append(h("div",{class:"row"},h("span",{style:"font-size:.85rem",text:"この中断を破棄しますか？"}),
