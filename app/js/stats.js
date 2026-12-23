@@ -121,14 +121,14 @@ function viewStats(){
       run:()=>Hist.clearAll(),done:"履歴を消去しました",fail:"消去できませんでした"}),
     transferPanel());
   return s;}
-function scoreTable(exams,M){   // 過去問の1回分の得点（直近10回）
+function scoreTable(exams,M){   // 過去問の1回分の得点（直近8回）
   const O=M==="oyo",val=x=>O?pct(x.b,x.bn):x.c*2,un=O?"%":"";
   const tb=h("tbody");
   for(const k of exams){
-    const sc=Hist.scores[scoreKey(k,M)]||[],best=sc.length?Math.max(...sc.map(val)):null,last=sc[sc.length-1];
+    const sc=(Hist.scores[scoreKey(k,M)]||[]).slice(-SCORE_MAX),best=sc.length?Math.max(...sc.map(val)):null,last=sc[sc.length-1];
     tb.append(h("tr",null,h("td",{text:examLabel(k)}),h("td",{class:"r num",text:sc.length||""}),h("td",{class:"r num",text:last?`${val(last)}${un}`:"–"}),
       h("td",{class:"r num",text:best!=null?`${best}${un}`:"–"}),h("td",{class:"num",style:"font-size:.78rem;color:var(--muted)",text:sc.map(val).join("・")})));}
-  return h("div",{class:"panel"},h("h2",{text:"1回分の得点（直近10回）"}),h("div",{class:"table-wrap"},h("table",null,
+  return h("div",{class:"panel"},h("h2",{text:"1回分の得点（直近8回）"}),h("div",{class:"table-wrap"},h("table",null,
     h("thead",null,h("tr",null,h("th",{text:"試験回"}),h("th",{class:"r",text:"回数"}),h("th",{class:"r",text:"前回"}),h("th",{class:"r",text:"最高"}),h("th",{text:"推移（古い順）"}))),tb)),
     h("p",{class:"hint",text:O?"正解した欄の割合です。配点は公表されていないため、点数には換算していません。「出題」タブの「1回分を通して解く」から解くと記録されます。":"点数は1問2点の換算点（100点満点。2024年度第2回は出題しない2問を除く96点満点）。配点は公表されていないため参考値です。「出題」タブの「1回分を通して解く」から解くと記録されます。"}));}
 /* 確認をはさむ操作のパネル（フラグ+1・リセット）。押すと確認を出し（pendingConfirm に key を入れる）、確認で実行。

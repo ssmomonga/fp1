@@ -5,7 +5,7 @@
 /* 通信を減らすため、○×・フラグの変更はいったん端末内（pending）にため、「次の肢へ」などでまとめてサーバーに書き込む。
    pending はブラウザを閉じても失われないよう localStorage（fp1.pending）にも保存し、次回起動時に送る。 */
 const PKEY="fp1.pending";
-const SCORE_MAX=10;
+const SCORE_MAX=8;
 /* 履歴（h-<年度回>）以外の記録。どれも1つの記録にまとめて保存する。
    doc＝記録名、k＝記録の中のキー（pending と書き出しでも同じキー）、p＝Hist の中の名前 */
 const SINGLE_DOCS=[
@@ -88,7 +88,7 @@ const Hist={
     if(this.mode==="db")this.pending[k][key]=v;},
 
   exportData(){return{app:"fp1",v:1,exportedAt:new Date().toISOString(),h:this.docs,f:this.flags,l:this.levels,s:this.scores,d:this.daily};},
-  /* 取り込み。履歴と得点は時刻で重複を除いて合わせ、直近の回（履歴8回・得点10回）を残す。フラグは取り込む側の値で上書き。
+  /* 取り込み。履歴と得点は時刻で重複を除いて合わせ、直近の回（履歴・得点とも8回）を残す。フラグは取り込む側の値で上書き。
      日ごとの記録は解答数の多いほうを残す（二重に数えない）。戻り値は取り込んだ履歴の件数 */
   async importData(o){
     if(!o||o.app!=="fp1"||typeof o.h!=="object")throw new Error("形式が違います");

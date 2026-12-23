@@ -155,7 +155,7 @@ function fullExamPanel(P,exams){   // 過去問モードだけ：1回分を通�
       h("div",{style:"min-width:0"},h("div",{text:examLabel(k)}),h("div",{class:"hint num",text:info})),
       h("button",{class:"btn small primary",text:"解く",onclick:()=>startQuiz(examQuestions(k,F.mode).map(x=>x.id),F.mode,`${isOyo()?"応用編":"過去問"}／${shortExam(k)}を通して`)}));};
   return h("div",{class:"panel"},h("h2",{text:"1回分を通して解く（得点を記録）"}),
-    hint(isOyo()?"試験回の全15問を問51から順に出題します。最後まで解くと、正解した問と欄の数を記録し、試験回ごとに直近10回分を残します。":"試験回の全問を問1から順に出題します。最後まで解くと得点（正解数と1問2点の換算点）を記録し、試験回ごとに直近10回分を残します。"),
+    hint(isOyo()?"試験回の全15問を問51から順に出題します。最後まで解くと、正解した問と欄の数を記録し、試験回ごとに直近8回分を残します。":"試験回の全問を問1から順に出題します。最後まで解くと得点（正解数と1問2点の換算点）を記録し、試験回ごとに直近8回分を残します。"),
     h("div",{class:"qlist"},exams.map(row)));}
 function examPanel(P,exams){   // 試験年度と回
   return h("div",{class:"panel"},

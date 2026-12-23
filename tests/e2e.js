@@ -282,6 +282,12 @@ test("正誤の記録：8回分（以前の10回分は新しい8回を使う）"
     const s = statOf(id); Hist.record(id, false); return [s.n, s.ok, Hist.docs[id.slice(0, 6)][id].length, Hist.get(id).at(-1)[0], Hist.get(id)[0][1]]; });
   eq(r, [8, 8, 8, 0, 1003], "8回");
 });
+test("1回分の得点の記録：8回分", async page => {
+  await ev(page, () => { Hist.scores["202601"] = Array.from({ length: 10 }, (_, i) => ({ c: 20 + i, n: 50, t: 1000 + i })); lsSet("fp1.statMode", "past"); statMode = "past"; location.hash = "#stats"; });
+  const row = '.panel:has(h2:text("1回分の得点（直近8回）")) tbody tr:has-text("56・58")'; await page.waitForSelector(row);
+  eq(await page.$eval(row + " td:nth-child(2)", e => e.textContent), "8", "古い10回分が残っていても8回を表示"); ok(!(await txt(page, row)).includes("42・"), "古い2回は出さない");
+  eq(await ev(page, () => { Hist.addScore("202601", { c: 40, n: 50 }); return Hist.scores["202601"].map(x => x.c); }), [23, 24, 25, 26, 27, 28, 29, 40], "記録後は8回");
+});
 test("成績：科目ごとにたためる", async page => {
   await page.click('#tabs a:has-text("成績")'); await page.waitForSelector(".cal");
   const P2 = '.panel:has(h2:text("科目・分類別"))', rows = () => page.$$eval(P2 + " tbody tr", r => r.length);

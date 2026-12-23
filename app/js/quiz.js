@@ -250,18 +250,18 @@ function viewResult(s){
   s.append(p);
   return s;}
 function scorePanel(){   // 1回分を解き終えたときの得点
-  const sc=quiz.score,hist=(Hist.scores[quiz.exam]||[]).slice().reverse();
+  const sc=quiz.score,hist=(Hist.scores[quiz.exam]||[]).slice(-SCORE_MAX).reverse();
   if(sc.bn)return h("div",{class:"panel resume",style:"flex-direction:column;align-items:flex-start"},
     h("h2",{text:`${examLabel(quiz.exam)} 応用編の結果`}),
     h("div",{class:"big"},
       h("div",null,h("b",{text:`${sc.b}/${sc.bn}`}),h("span",{text:`正解した欄（${pct(sc.b,sc.bn)}%）`})),
       h("div",null,h("b",{text:`${sc.c}/${sc.n}`}),h("span",{text:"すべての欄が合った問"}))),
-    h("p",{class:"hint",text:"この結果を記録しました（この試験回の直近10回分を保存）。応用編の配点は公表されていないため、点数には換算していません。パスした問は、すべての欄を不正解として数えています。"}),
+    h("p",{class:"hint",text:"この結果を記録しました（この試験回の直近8回分を保存）。応用編の配点は公表されていないため、点数には換算していません。パスした問は、すべての欄を不正解として数えています。"}),
     hist.length>1?h("div",{class:"hint num",text:"直近の欄の正解率（新しい順）: "+hist.map(x=>`${pct(x.b,x.bn)}%`).join("・")}):null);
   return h("div",{class:"panel resume",style:"flex-direction:column;align-items:flex-start"},
     h("h2",{text:`${examLabel(quiz.exam)} の得点`}),
     h("div",{class:"big"},
       h("div",null,h("b",{text:`${sc.c}/${sc.n}`}),h("span",{text:"正解数"})),
       h("div",null,h("b",{text:`${sc.c*2}点`}),h("span",{text:`換算点（1問2点・${sc.n*2}点満点）`}))),
-    h("p",{class:"hint",text:"得点を記録しました（この試験回の直近10回分を保存）。配点は公表されていないため、換算点は1問2点とした参考値です。パスした問題は不正解として数えています。"}),
+    h("p",{class:"hint",text:"得点を記録しました（この試験回の直近8回分を保存）。配点は公表されていないため、換算点は1問2点とした参考値です。パスした問題は不正解として数えています。"}),
     hist.length>1?h("div",{class:"hint num",text:"直近の得点（新しい順）: "+hist.map(x=>`${x.c*2}点`).join("・")}):null);}
