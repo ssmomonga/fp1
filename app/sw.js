@@ -1,12 +1,14 @@
 /* FP1級 過去問ドリル サービスワーカー
    同じサイトのファイルは「ネットワーク優先・失敗したらキャッシュ」。オフラインでも前回取得した版で動く。
    Firebase や Google Fonts など他サイトへの通信には関与しない。 */
-const CACHE = "fp1-v10";
+const CACHE = "fp1-v11";
 const CORE = ["./", "./index.html", "./style.css",
   "./js/core.js", "./js/store.js", "./js/drill.js", "./js/quiz.js", "./js/oyo.js", "./js/stats.js", "./js/about.js",
   "./questions.json", "./past.json", "./oyo.json", "./manifest.webmanifest", "./firebase-config.js",
   "./icons/icon-192x192.png", "./icons/icon-512x512.png", "./icons/icon-maskable-512x512.png", "./icons/apple-touch-icon.png",
-  "./figs/202403-k46.png", "./figs/202503-k48.png", "./figs/202602-o4.png"];
+  "./figs/202403-k46.png", "./figs/202503-k48.png", "./figs/202401-o4.png", "./figs/202401-o5.png", "./figs/202402-o4.png", "./figs/202403-o4.png", "./figs/202403-o5.png",
+  "./figs/202501-o4.png", "./figs/202502-o4.png", "./figs/202502-o5.png", "./figs/202503-o4.png", "./figs/202601-o4.png",
+  "./figs/202601-o5.png", "./figs/202602-o4.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE.map(u => new Request(u, {cache: "reload"})))).then(() => self.skipWaiting()));
 });

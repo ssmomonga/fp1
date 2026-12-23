@@ -38,12 +38,13 @@ for f in sorted(glob.glob('oyo/*.txt')):
                 # 公式の模範解答と照合（〈答〉の行にある「①…」）
                 want = old.get(m[1], al[0]); body = ' '.join(x.split('〈答〉')[-1] if '〈答〉' in x else (x if re.match(r'^\s*[①-⑳]\s+\S', x) else '') for x in ans[q].split('\n'))
                 body = re.sub(r'\s+', '', unicodedata.normalize('NFKC', re.sub(r'([①-⑳])', lambda k: f'<{ord(k[1]) - 9311}>', body))).replace(',', '')
-                exp = re.sub(r'[\s,]', '', unicodedata.normalize('NFKC', want + (m[3] or ''))); mk = f'<{ord(m[1]) - 9311}>' if m[1] else ''
+                exp = re.sub(r'[\s,]', '', unicodedata.normalize('NFKC', want + ('' if m[1] in old and want.endswith('円') else (m[3] or '')))); mk = f'<{ord(m[1]) - 9311}>' if m[1] else ''  # 単位ごと変えた欄は「②! 88000円」と書く
                 seg = [s for s in re.findall(re.escape(mk) + r'([^<]*)', body)] if mk else [body]
                 if not any(re.sub(r'[()]', '', s).startswith(re.sub(r'[()]', '', exp)) for s in seg): errs.append(f'{w} {m[1]}: 模範解答と違う 入力={exp} 公式={seg}')
             ks = ''.join(b['k'] for b in blanks)
             if ks not in ('', '①②③④⑤⑥⑦⑧⑨⑩'[:len(ks)]): errs.append(f'{w}: 欄の番号 {ks}')
-            if len(re.findall(r'[①-⑳]', ''.join(sorted(set(re.findall(r'[①-⑳]', ''.join(l for l in ans[q].split('\n') if '〈答〉' in l or re.match(r'^\s*[①-⑳]\s+\S+（', l)))))))) not in (len(ks),): errs.append(f'{w}: 欄の数が模範解答と違う {ks}')
+            nk = {c for l in ans[q].split('\n') if '〈答〉' in l or re.match(r'^\s*[①-⑳]\s+\S', l) for c in re.findall(r'[①-⑳]', l)}
+            if len(nk) != len(ks): errs.append(f'{w}: 欄の数が模範解答と違う {ks}')
             for b in blanks:   # 解説に答えが書かれているか
                 v = b['a'][0]; disp = f'{int(v):,}' if re.fullmatch(r'\d{4,}', v) else v
                 if N(disp) not in N(e): errs.append(f'{w} {b["k"]}: 解説に答え {disp} が無い')
