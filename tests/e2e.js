@@ -225,6 +225,29 @@ test("中断データの名前（分類の書き方）", async page => {
   eq(names, ["一問一答／全科目", "一問一答／26年度1回／全科目", "一問一答／ライフ・金融", `一問一答／${await ev(page, () => CATS.flatMap(c => c.subs).length - 1)}分類`, "一問一答／金融", "一問一答／株式", "一問一答／全範囲"], "名前");
 });
 
+/* ---------- 出題順 ---------- */
+test("出題順：1つの欄で選べる・番号順・旧設定の引き継ぎ", async page => {
+  const P = '.panel:has(h2:text-is("出題順"))';
+  for (const mode of ["past", "limb"]) {
+    await ev(page, m => { Object.assign(F, { mode: m, pick: "random", count: "10", exams: ["202503", "202401"], subs: [], type: "", lv: [] }); render(); }, mode);
+    for (const t of ["苦手問題を優先", "試験回・問題番号順"]) {
+      await page.click(`${P} button:has-text("${t}")`);
+      eq(await page.$$eval(P + " .chips button, " + P + " button", bs => [...new Set(bs.map(b => b.textContent))]), ["ランダム", "苦手問題を優先", "試験回・問題番号順"], mode + " 選択肢はいつも3つ");
+    }
+    ok(!(await txt(page, '.panel:has(h2:text-is("出題数"))')).includes("出題順"), "出題数の欄に出題順は出さない");
+    await page.click(".start-bar .btn.primary");
+    const got = await ev(page, () => quiz.list);
+    const want = await ev(page, m => (m === "past" ? PITEMS : ITEMS).filter(x => x.id.startsWith("202401-")).map(x => x.id).slice(0, 10), mode);
+    eq(got, want, mode + " 番号順");
+    await ev(page, () => { quiz = null; render(); });
+  }
+  const mig = f => ev(page, f => { const r = migrateOrder(f); return [r.pick, "order" in r]; }, f);
+  eq(await mig({ mode: "past", order: "seq", pick: "random" }), ["seq", false], "旧：番号順");
+  eq(await mig({ mode: "past", order: "seq", pick: "weak" }), ["weak", false], "旧：苦手優先が勝つ");
+  eq(await mig({ mode: "limb", order: "seq", pick: "random" }), ["random", false], "旧：一問一答はランダム");
+  eq(await ev(page, () => { restoreF({ mode: "past", order: "seq", pick: "random" }); return [F.mode, F.pick]; }), ["past", "seq"], "旧い中断データの条件");
+});
+
 /* ---------- 苦手度 ---------- */
 test("苦手度と優先出題", async page => {
   const r = await ev(page, () => {

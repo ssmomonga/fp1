@@ -2,10 +2,17 @@
 "use strict";
 /* ---------- 状態 ---------- */
 /* 出題設定の絞り込み条件（端末に保存） */
-const F=Object.assign({mode:"limb",order:"random",exams:[],lv:[],pick:"random",type:"",subs:[],count:"20"},lsGet("fp1.filter2",{}));
+const F=Object.assign({mode:"limb",exams:[],lv:[],pick:"random",type:"",subs:[],count:"20"},lsGet("fp1.filter2",{}));
 delete F.flag;delete F.rate;delete F.last;   // 廃止した絞り込み（旧フラグ・正答率・前回。2026-12-15）が保存されていれば消す
 if(!Array.isArray(F.lv))F.lv=[];
-if(F.pick!=="weak")F.pick="random";
+/* 出題順 F.pick＝"random"｜"weak"（苦手問題を優先）｜"seq"（試験回・問題番号順）。
+   2026-12-23 より前は番号順が F.order="seq"（過去問だけ、苦手優先でないときに有効）だったので F.pick に移す */
+function migrateOrder(f){
+  if(f.order==="seq"&&f.mode==="past"&&f.pick!=="weak")f.pick="seq";
+  delete f.order;
+  if(!["weak","seq"].includes(f.pick))f.pick="random";
+  return f;}
+migrateOrder(F);
 const saveF=()=>lsSet("fp1.filter2",F);
 let quiz=null;                      // 出題中の状態（null＝出題設定の画面）
 let openCats=lsGet("fp1.open",{});  // 科目の開閉
@@ -67,11 +74,12 @@ function filterName(){
   if(F.pick==="weak")parts.push("苦手優先");
   return parts.join("／");}
 // 出題を始めたときの絞り込み条件（2026-12-18）。中断データに一緒に保存し、続きから再開するとこの条件を出題設定に戻す
-const FKEYS=["mode","order","exams","subs","type","lv","pick","count"];
+const FKEYS=["mode","exams","subs","type","lv","pick","count"];
 const clone=x=>JSON.parse(JSON.stringify(x));
 const snapF=()=>clone(Object.fromEntries(FKEYS.map(k=>[k,F[k]])));
 function restoreF(f){
   if(!f||typeof f!=="object")return;
+  f=migrateOrder({...f});
   for(const k of FKEYS)if(f[k]!==undefined)F[k]=clone(f[k]);
   for(const k of["exams","subs","lv"])if(!Array.isArray(F[k]))F[k]=[];
   saveF();}
@@ -127,7 +135,7 @@ function viewDrill(){
   const P=pool(),U=unit();
   const exams=[...new Set(P.map(examKey))].sort().reverse();
   s.append(...[accountPanel(),resumePanel(),homeBanner(),
-    modePanel(),isPast()?fullExamPanel(P,exams):null,examPanel(P,exams),catPanel(P,U),typePanel(P,U),flagPanel(P,U),weakPanel(U),countPanel(U),
+    modePanel(),isPast()?fullExamPanel(P,exams):null,examPanel(P,exams),catPanel(P,U),typePanel(P,U),flagPanel(P,U),orderPanel(U),countPanel(U),
     startBar(P,U)].filter(Boolean));
   return s;}
 function modePanel(){
@@ -178,21 +186,19 @@ function flagPanel(P,U){   // フラグ（理解度）0〜3 の複数選択
     h("div",{class:"panel-head"},h("h2",{text:"フラグ（理解度）"}),h("span",{class:"sel",text:F.lv.length?`フラグ ${[...F.lv].sort().join("・")} を選択中`:"すべて"})),
     h("div",{class:"chips"},[0,1,2,3].map(n=>chip("lv",String(n),"フラグ "+n,nLv[n]))),
     hint(`出題中の画面の3つのフラグで、${U}ごとの理解度を0〜3で記録できます（n個目を押すとn、塗られている一番右を押すと1つ減ります）。何も選ばなければすべてが対象です。`));}
-function weakPanel(U){   // 苦手問題（2026-12-15）: 苦手度の高い肢ほど選ばれやすくする（高い順に並べるのではなく、選ばれる確率を上げる）
+function orderPanel(U){   // 出題順（2026-12-23 に「苦手問題」と過去問の「出題順」を1つにまとめた）
   const nWeak=filtered().filter(it=>weakness(it.id)>=0.6).length;
-  return h("div",{class:"panel"},panelHead("苦手問題",`苦手度60以上 ${nWeak}${U}`),
-    radio("pick",[["random","ランダムに出題"],["weak","苦手問題を優先して出題"]]),
-    hint(`苦手度（0〜100）は、直近10回の正答率（新しい解答ほど重く数えます）とフラグの数から計算します。「苦手問題を優先」では、絞り込んだ${U}の中から苦手度の高い${U}ほど選ばれやすくなります（高い順にそのまま出すのではなく、低い${U}もときどき混ざります）。まだ解いていない${U}は、正答率を50%とみなします。`));}
-function countPanel(U){   // 出題数（過去問は出題順も）
+  return h("div",{class:"panel"},panelHead("出題順",`苦手度60以上 ${nWeak}${U}`),
+    radio("pick",[["random","ランダム"],["weak","苦手問題を優先"],["seq","試験回・問題番号順"]]),
+    hint(F.pick==="weak"?`絞り込んだ${U}の中から、苦手度の高い${U}ほど選ばれやすくなります（高い順にそのまま出すのではなく、低い${U}もときどき混ざります）。苦手度（0〜100）は、直近10回の正答率（新しい解答ほど重く数えます）とフラグの数から計算します。まだ解いていない${U}は、正答率を50%とみなします。`
+      :F.pick==="seq"?`古い試験回から順に、問1から出題します。出題数を絞ると、条件に合う${U}の先頭からその数だけ出題します。`
+      :`絞り込んだ${U}の中から、ランダムに出題します。`));}
+function countPanel(U){   // 出題数
   return h("div",{class:"panel"},h("h2",{text:"出題数"}),
-    radio("count",[["10","10"+U],["20","20"+U],["50","50"+U],["100","100"+U],["all","全部"]]),
-    F.pick==="weak"?hint("苦手問題を優先するときは、選ばれやすい"+U+"から順に出題します。")
-    :isPast()?h("div",{class:"row",style:"align-items:flex-start;flex-direction:column;gap:6px"},h("span",{class:"label",text:"出題順"}),
-      radio("order",[["random","ランダム"],["seq","試験回・問題番号順"]]))
-    :hint("出題順はランダムです。"));}
+    radio("count",[["10","10"+U],["20","20"+U],["50","50"+U],["100","100"+U],["all","全部"]]));}
 function pickQuestions(list,n){   // 出題する n 件を選んで並べる
   if(F.pick==="weak")return weakPick(list,n);
-  if(isPast()&&F.order==="seq")return list.slice().sort((a,b)=>examKey(a).localeCompare(examKey(b))||a.q-b.q).slice(0,n);
+  if(F.pick==="seq")return list.slice().sort((a,b)=>a.id.localeCompare(b.id,"en",{numeric:true})).slice(0,n);   // id＝年度回-問-肢
   return shuffle(list).slice(0,n);}
 function startBar(P,U){   // 画面下に固定の開始ボタン
   const list=filtered(),n=F.count==="all"?list.length:Math.min(list.length,+F.count);
