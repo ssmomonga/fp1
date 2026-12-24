@@ -161,6 +161,18 @@ test("一問一答：キーボードは 1 で○、0 で×、2 は割り当て�
   await page.keyboard.press("1"); eq(await picked(), true, "1 は○"); eq(page.errors, [], "エラー");
 });
 
+test("矢印キーでフラグの増減（↑→で＋1、↓←で−1）", async page => {
+  await start(page); const lv = () => ev(page, () => Hist.level(document.querySelector(".panel .flaggrp").dataset.id)), press = async k => { await page.keyboard.press(k); return lv(); };
+  eq([await lv(), await press("ArrowUp")], [3, 3], "3 で止まる");
+  eq([await press("ArrowDown"), await press("ArrowLeft"), await press("ArrowDown"), await press("ArrowLeft")], [2, 1, 0, 0], "減らす・0 で止まる");
+  eq([await press("ArrowUp"), await press("ArrowRight")], [1, 2], "増やす"); eq(await ev(page, () => quiz.picked), null, "解答はしない");
+  await page.keyboard.press("1"); eq(await press("ArrowLeft"), 1, "解答後"); await page.keyboard.press("Enter");
+  await page.click('button:has-text("前の問題")'); eq(await press("ArrowRight"), 2, "読み返し中"); eq(await ev(page, () => quiz.rv), 0, "読み返しのまま");
+  await page.goto("about:blank"); await page.goto("https://fp1.test/"); await setF(page, { mode: "oyo" }); await start(page);
+  const i = page.locator(".panel input").first(); await i.fill("123"); await i.press("ArrowLeft"); eq(await lv(), 3, "入力中はフラグを変えない");
+  eq(await i.evaluate(e => e.selectionStart), 2, "入力中はカーソル移動"); await i.evaluate(e => e.blur()); eq(await press("ArrowDown"), 2, "応用編"); eq(page.errors, [], "エラー");
+});
+
 /* ---------- 過去問 ---------- */
 test("過去問：4択・解説の出し分け", async page => {
   await setF(page, { mode: "past" });

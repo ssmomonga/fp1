@@ -100,8 +100,8 @@ function answerSection(p,it,picked,RV,idx){
     p.append(h("p",{class:"hint",text:`この${U}はパスしました（解説は表示しません）。`}));reviewNav(p,idx);return;}
   if(picked==null){
     p.append(passRow(),OYO?null:h("span",{class:"kbd",text:PAST
-      ?"キーボード: 1〜4 で選択、P でパス、F でフラグを1つ減らす"
-      :"キーボード: O または 1 で○、X または 0 で×、P でパス、F でフラグを1つ減らす"}));
+      ?"キーボード: 1〜4 で選択、P でパス、F でフラグを1つ減らす、矢印の ↑→ でフラグ＋1・↓← で−1"
+      :"キーボード: O または 1 で○、X または 0 で×、P でパス、F でフラグを1つ減らす、矢印の ↑→ でフラグ＋1・↓← で−1"}));
     return;}
   const ok=OYO?picked.every(x=>x.ok):picked===it.answer;
   if(OYO){
@@ -208,7 +208,8 @@ document.addEventListener("keydown",e=>{
   if(!quiz||quiz.done||current()!=="drill")return;
   if(e.metaKey||e.ctrlKey||e.altKey)return;
   if(/^(INPUT|TEXTAREA)$/.test(e.target.tagName||""))return;   // 応用編の入力中
-  const k=e.key.toLowerCase();
+  const k=e.key.toLowerCase(),step=ARROW_STEP[e.key];
+  if(step&&!e.shiftKey){e.preventDefault();if(!e.repeat)flagKey(step);return;}   // 読み返し中も同じ。押しっぱなしは1回だけ
   if(quiz.rv!=null){   // 読み返し中
     if(e.key==="Enter"||e.key==="Escape"){e.preventDefault();review(-1);}
     else if(k==="f")flagKey();

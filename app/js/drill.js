@@ -236,9 +236,11 @@ const NEXT_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><g transform="matrix
 const PAUSE_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
 const FLAG_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>';
 function iconBtn(svg,label,attrs){const b=h("button",attrs);b.innerHTML=svg;b.append(h("span",{text:label}));return b;}
-function flagKey(){   // F キー: 1つ減らす（0 の次は 3）
+function flagKey(step=0){   // F キー: 1つ減らす（0 の次は 3）。矢印キー: step（±1）だけ増減し、0 と 3 で止まる
   const g=document.querySelector(".panel .flaggrp");if(!g)return;
-  const id=g.dataset.id;Hist.setLevel(id,(Hist.level(id)+3)%4);render();}
+  const id=g.dataset.id,lv=Hist.level(id),to=step?Math.min(3,Math.max(0,lv+step)):(lv+3)%4;
+  if(to!==lv){Hist.setLevel(id,to);render();}}
+const ARROW_STEP={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1};
 function flagBtn(id){   // フラグ3つ＝理解度 0〜3。n個目を押すと n、今と同じ位置を押すと n−1
   const lv=Hist.level(id);
   return h("span",{class:"flaggrp","data-id":id,role:"group","aria-label":`フラグ（理解度 ${lv}）`},[1,2,3].map(n=>{
