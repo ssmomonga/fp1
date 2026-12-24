@@ -101,7 +101,7 @@ function answerSection(p,it,picked,RV,idx){
   if(picked==null){
     p.append(passRow(),OYO?null:h("span",{class:"kbd",text:PAST
       ?"キーボード: 1〜4 で選択、P でパス、F でフラグを1つ減らす"
-      :"キーボード: O または 1 で○、X または 2 で×、P でパス、F でフラグを1つ減らす"}));
+      :"キーボード: O または 1 で○、X または 0 で×、P でパス、F でフラグを1つ減らす"}));
     return;}
   const ok=OYO?picked.every(x=>x.ok):picked===it.answer;
   if(OYO){
@@ -219,7 +219,7 @@ document.addEventListener("keydown",e=>{
   if(k==="p")passLimb();
   else if(quiz.mode==="past"){if(/^[1-4]$/.test(k))submitAnswer(+k);}
   else if(k==="o"||k==="1")submitAnswer(true);
-  else if(k==="x"||k==="2")submitAnswer(false);});
+  else if(k==="x"||k==="0")submitAnswer(false);});
 
 /* ---------- 結果 ---------- */
 function viewResult(s){

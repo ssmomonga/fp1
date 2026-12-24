@@ -35,7 +35,7 @@ const T={html:"text/html",json:"application/json",js:"text/javascript",css:"text
  await ev(()=>startQuiz(["202401-k12-4","202401-k49-3","202402-k10-3","202403-k46-1","202401-k01-2"],"limb","t"));
  await snap("limb-before");
  await page.click(".qidbtn");await snap("limb-orig");
- await page.keyboard.press("2");await snap("limb-after-wrong");
+ await page.keyboard.press("0");await snap("limb-after-wrong");
  await page.keyboard.press("Enter");await page.click(".qidbtn");await snap("limb-orig-combo");
  await page.keyboard.press("1");await snap("limb-after-ok");
  await page.keyboard.press("Enter");await snap("limb-law");
@@ -43,7 +43,7 @@ const T={html:"text/html",json:"application/json",js:"text/javascript",css:"text
  await page.click('button:has-text("前の問題")');await snap("rv-pass");
  await page.click('button:has-text("前の肢")');await snap("rv-answered");
  await page.keyboard.press("Escape");await page.keyboard.press("1");await page.keyboard.press("Enter");
- await page.keyboard.press("2");await page.keyboard.press("Enter");await snap("result");
+ await page.keyboard.press("0");await page.keyboard.press("Enter");await snap("result");
  await page.click('button:has-text("出題設定に戻る")');
  await ev(()=>startQuiz(["202402-k21","202402-k20","202401-k46","202401-k02","202601-k19","202403-k46","202401-k03","202401-k04"],"past","p"));
  await snap("past-before");

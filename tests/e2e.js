@@ -112,7 +112,7 @@ test("一問一答：解答・解説・パス・フラグ・結果", async page 
   await page.keyboard.press("p");   // パス
   ok((await txt(page, ".score")).includes("パス 1"), "パス数");
   eq((await ev(page, id => Hist.get(id), id1)).length, 0, "パスは履歴に残らない");
-  for (let i = 0; i < 8; i++) { await page.keyboard.press("2"); await page.keyboard.press("Enter"); }
+  for (let i = 0; i < 8; i++) { await page.keyboard.press("0"); await page.keyboard.press("Enter"); }
   await page.waitForSelector('h2:has-text("結果")');
   const big = await txt(page, ".big");
   ok(/9\s*\/?/.test(big) || big.includes("/9"), "結果の解答数9");
@@ -152,6 +152,13 @@ test("読み返し：「前の問題」と同じ場所に「次の問題」", as
   await page.click('.rvnav button:has-text("前の")'); eq(await rv(), 0, "さらに前へ"); eq((await box()).slice(1), a.slice(1), "同じ場所");
   await page.click(B); eq(await rv(), 1, "1つ次へ"); await page.click(B); eq(await rv(), null, "今の問題に戻る");
   eq(await box(), a, "「前の問題」に戻る"); eq(await sess(), s0, "解答・中断データは変わらない"); eq(page.errors, [], "エラー");
+});
+
+test("一問一答：キーボードは 1 で○、0 で×、2 は割り当てなし", async page => {
+  await start(page); const picked = () => ev(page, () => quiz.picked);
+  await page.keyboard.press("2"); eq(await picked(), null, "2 では解答しない");
+  await page.keyboard.press("0"); eq(await picked(), false, "0 は×"); await page.keyboard.press("Enter");
+  await page.keyboard.press("1"); eq(await picked(), true, "1 は○"); eq(page.errors, [], "エラー");
 });
 
 /* ---------- 過去問 ---------- */
