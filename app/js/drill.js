@@ -53,7 +53,7 @@ function normSession(s){   // 保存された中断データを確かめて、�
 function loadSessions(){return rawSessions().map(normSession).filter(Boolean).sort(bySaved);}
 const fmtWhen=t=>{try{const d=new Date(t);return`${d.getMonth()+1}/${d.getDate()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;}catch{return"";}};
 
-/* 中断データの名前（2026-12-16）。出題設定の絞り込み条件から自動で付ける。例「一問一答／26年度1回／金融／計算／苦手優先」 */
+/* 中断データの名前（2026-12-16）。出題設定の絞り込み条件から自動で付ける。科目はアルファベットつき（2026-12-24）。例「一問一答／26年度1回／C 金融／計算／苦手優先」 */
 const CSHORT={A:"ライフ",B:"リスク",C:"金融",D:"タックス",E:"不動産",F:"相続"};
 const shortExam=k=>`${k.slice(2,4)}年度${+k.slice(4,6)}回`;   // 得点の記録名（応用編は "202602o"）でもよい
 function filterName(){
@@ -63,8 +63,8 @@ function filterName(){
   if(F.subs.length){
     const cats=[...new Set(F.subs.map(x=>x[0]))];
     const whole=cc=>{const c=CATS.find(x=>x.code===cc);return c&&c.subs.every(([sc])=>F.subs.includes(sc));};   // 科目の全分類を選んでいるか
-    const short=cc=>CSHORT[cc]||cc;
-    if(F.subs.length===1)parts.push(SUBNAME[F.subs[0]]||F.subs[0]);
+    const short=cc=>CSHORT[cc]?`${cc} ${CSHORT[cc]}`:cc;
+    if(F.subs.length===1)parts.push(SUBNAME[F.subs[0]]?`${cats[0]} ${SUBNAME[F.subs[0]]}`:F.subs[0]);
     else if(cats.length===1)parts.push(whole(cats[0])?short(cats[0]):`${short(cats[0])}の${F.subs.length}分類`);
     else if(!cats.every(whole))parts.push(`${F.subs.length}分類`);
     else parts.push(cats.length===CATS.length?"全科目":cats.sort().map(short).join("・"));}   // 全科目の全分類なら「全科目」（2026-12-22）

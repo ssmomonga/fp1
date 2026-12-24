@@ -210,7 +210,7 @@ test("中断と続きから（3つまで・条件の復元）", async page => {
   await runOne({ exams: ["202501"], subs: ["C3"], count: "10" });
   eq((await page.$$(".resume .rsm")).length, 3, "3つ");
   ok((await txt(page, ".start-bar")).includes("いちばん古い中断"), "4つ目の注意");
-  eq((await texts(page, ".rsm-n"))[0], "一問一答／25年度1回／株式", "名前");
+  eq((await texts(page, ".rsm-n"))[0], "一問一答／25年度1回／C 株式", "名前");
   await runOne({ exams: ["202402"], subs: [], count: "10" });
   const names = await texts(page, ".rsm-n");
   eq(names.length, 3, "3つまで");
@@ -251,10 +251,11 @@ test("中断データの名前（分類の書き方）", async page => {
     out.push(nm({ subs: all.slice(1) }));
     out.push(nm({ subs: all.filter(x => x[0] === "C") }));
     out.push(nm({ subs: ["C3"] }));
+    out.push(nm({ subs: ["C3", "C4"] }));
     out.push(nm({ subs: [] }));
     return out;
   });
-  eq(names, ["一問一答／全科目", "一問一答／26年度1回／全科目", "一問一答／ライフ・金融", `一問一答／${await ev(page, () => CATS.flatMap(c => c.subs).length - 1)}分類`, "一問一答／金融", "一問一答／株式", "一問一答／全範囲"], "名前");
+  eq(names, ["一問一答／全科目", "一問一答／26年度1回／全科目", "一問一答／A ライフ・C 金融", `一問一答／${await ev(page, () => CATS.flatMap(c => c.subs).length - 1)}分類`, "一問一答／C 金融", "一問一答／C 株式", "一問一答／C 金融の2分類", "一問一答／全範囲"], "名前");
 });
 
 /* ---------- 応用編 ---------- */
