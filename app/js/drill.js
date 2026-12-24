@@ -232,6 +232,7 @@ function resumePanel(){   // 中断中の出題（新しい順。先頭の「続
 
 /* ---------- アイコンとフラグのボタン ---------- */
 const PREV_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="2.6" height="14" rx=".6"/><path d="M19 5.6v12.8a.8.8 0 0 1-1.2.7L8.6 12.7a.8.8 0 0 1 0-1.4l9.2-6.4a.8.8 0 0 1 1.2.7z"/></svg>';
+const NEXT_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><g transform="matrix(-1 0 0 1 24 0)">'+PREV_SVG.replace(/^<svg[^>]*>|<\/svg>$/g,"")+'</g></svg>';   // 「前の問題」の左右反転
 const PAUSE_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
 const FLAG_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>';
 function iconBtn(svg,label,attrs){const b=h("button",attrs);b.innerHTML=svg;b.append(h("span",{text:label}));return b;}

@@ -60,11 +60,12 @@ function scoreBar(){   // 正解数・正答率・残り
     h("div",null,h("span",{class:"label",text:"残り"}),
       h("span",{class:"val"},h("b",{class:"num",text:`${quiz.list.length-done-nPass}`}),h("span",{class:"num",text:"問"}),
         nPass?h("span",{class:"hint num",text:`（パス ${nPass}）`}):null)));}
-function quizHead(idx,RV){   // 進捗バーと「前の問題」「中断」
+function quizHead(idx,RV){   // 進捗バーと「前の問題」（読み返し中は同じ場所に「次の問題」）「中断」
   return h("div",{class:"q-head"},
     h("span",{class:"num",text:`${idx+1} / ${quiz.list.length}`}),
     h("div",{class:"progress"},h("i",{style:`width:${quiz.i/quiz.list.length*100}%`})),
-    !RV&&quiz.i>0?iconBtn(PREV_SVG,"前の問題",{class:"btn small qhb",title:"前の問題と解説を読み返す",onclick:()=>review(quiz.i-1)}):null,
+    RV?iconBtn(NEXT_SVG,"次の問題",{class:"btn small qhb",title:"次の問題へ進む（最後は今の問題に戻る）",onclick:()=>review(idx+1)})
+      :quiz.i>0?iconBtn(PREV_SVG,"前の問題",{class:"btn small qhb",title:"前の問題と解説を読み返す",onclick:()=>review(quiz.i-1)}):null,
     iconBtn(PAUSE_SVG,"中断",{class:"btn small qhb",title:"中断する（続きから再開できます）",onclick:pauseQuiz}));}
 function pauseQuiz(){
   Hist.flush();saveSession();

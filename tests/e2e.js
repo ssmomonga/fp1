@@ -142,6 +142,18 @@ test("一問一答：前の問題の読み返し・元の過去問", async page 
   eq(page.errors, [], "エラー");
 });
 
+test("読み返し：「前の問題」と同じ場所に「次の問題」", async page => {
+  await start(page); await page.setViewportSize({ width: 390, height: 844 });
+  for (let i = 0; i < 2; i++) { await page.keyboard.press("1"); await page.keyboard.press("Enter"); }
+  const B = ".q-head .qhb:first-of-type", box = () => page.$eval(B, e => { const r = e.getBoundingClientRect(); return [e.textContent, r.x, r.y + scrollY, r.width, r.height].map(v => typeof v === "number" ? Math.round(v) : v); });
+  const rv = () => ev(page, () => quiz.rv), sess = () => ev(page, () => [quiz.i, quiz.results.length, localStorage.getItem("fp1.sessions")]);
+  const a = await box(), s0 = await sess(); eq(a[0], "前の問題", "はじめ");
+  await page.click(B); const b = await box(); eq(b[0], "次の問題", "読み返し中"); eq(b.slice(1), a.slice(1), "同じ場所・大きさ");
+  await page.click('.rvnav button:has-text("前の")'); eq(await rv(), 0, "さらに前へ"); eq((await box()).slice(1), a.slice(1), "同じ場所");
+  await page.click(B); eq(await rv(), 1, "1つ次へ"); await page.click(B); eq(await rv(), null, "今の問題に戻る");
+  eq(await box(), a, "「前の問題」に戻る"); eq(await sess(), s0, "解答・中断データは変わらない"); eq(page.errors, [], "エラー");
+});
+
 /* ---------- 過去問 ---------- */
 test("過去問：4択・解説の出し分け", async page => {
   await setF(page, { mode: "past" });
