@@ -73,6 +73,8 @@ function filterName(){
   if(F.lv.length)parts.push("フラグ"+[...F.lv].sort().join("・"));
   if(F.pick==="weak")parts.push("苦手優先");
   return parts.join("／");}
+// 中断データ・出題中の画面に出す名前（名前の無い古い中断データはモードから）
+const sessionName=ss=>ss.name||(ss.mode==="oyo"?"応用編":ss.mode==="past"?(ss.exam?`過去問／${shortExam(ss.exam)}を通して`:"過去問"):"一問一答");
 // 出題を始めたときの絞り込み条件（2026-12-18）。中断データに一緒に保存し、続きから再開するとこの条件を出題設定に戻す
 const FKEYS=["mode","exams","subs","type","lv","pick","count","ocount"];
 const clone=x=>JSON.parse(JSON.stringify(x));
@@ -217,7 +219,7 @@ function resumePanel(){   // 中断中の出題（新しい順。先頭の「続
   const p=h("div",{class:"panel resume"},h("span",{class:"msg"},h("b",{text:`中断中の出題（${list.length}／${SMAX}）`})));
   list.forEach((ss,k)=>{
     const okN=ss.results.filter(r=>r.ok).length;
-    const nm=ss.name||(ss.mode==="oyo"?"応用編":ss.mode==="past"?(ss.exam?`過去問／${shortExam(ss.exam)}を通して`:"過去問"):"一問一答");
+    const nm=sessionName(ss);
     const info=`${fmtWhen(ss.savedAt)} に中断・${ss.i+1}／${ss.list.length}問目から（正解 ${okN} / ${ss.results.length}問${ss.passed.length?`・パス ${ss.passed.length}問`:""}）`;
     const row=h("div",{class:"rsm"},h("b",{class:"rsm-n",text:nm}),h("span",{class:"num rsm-t",text:info}));
     if(pendingDiscard===ss.sid)row.append(h("div",{class:"row"},h("span",{style:"font-size:.85rem",text:"この中断を破棄しますか？"}),

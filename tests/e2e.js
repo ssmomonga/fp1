@@ -217,7 +217,9 @@ test("中断と続きから（3つまで・条件の復元）", async page => {
   ok(!names.some(x => x.includes("26年度1回")), "いちばん古いものを破棄");
   await setF(page, { exams: [], subs: ["A1"] });
   await page.reload(); await page.waitForSelector(".resume");
+  const nm1 = (await texts(page, ".rsm-n"))[1];
   await page.click(".resume .rsm >> nth=1 >> button:has-text(\"続きから\")");
+  eq(await txt(page, ".qname"), nm1, "出題中も同じ名前"); await ev(page, () => { quiz.name = ""; render(); }); eq(await txt(page, ".qname"), "一問一答", "名前の無い古いデータ"); await ev(page, n => { quiz.name = n; render(); }, nm1);
   ok((await txt(page, ".q-head")).includes("2 / "), "2問目から");
   eq(await ev(page, () => [F.exams, F.subs]), [["202501"], ["C3"]], "条件の復元");
   // 破棄

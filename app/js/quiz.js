@@ -41,7 +41,7 @@ function viewQuiz(){
   if(!it){if(RV){quiz.rv=null;return viewQuiz();}next();return h("div");}
   const PAST=quiz.mode==="past",OYO=quiz.mode==="oyo";
   const picked=RV?pickedAt(idx,it):quiz.picked;
-  s.append(scoreBar(),quizHead(idx,RV));
+  s.append(h("p",{class:"qname",text:sessionName(quiz)}),scoreBar(),quizHead(idx,RV));
   if(RV)s.append(h("div",{class:"rvnote"},h("b",{text:"前の問題を表示中"}),h("span",{text:"　解答は変更できません。読み終えたら「今の問題に戻る」を押してください。"})));
   const p=h("div",{class:"panel"});
   p.append(cardHead(it,PAST||OYO));
