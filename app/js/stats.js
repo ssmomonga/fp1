@@ -12,12 +12,15 @@ function agg(list){
   let n=0,ok=0,done=0,ng=0,fl=0;
   for(const it of list){const s=statOf(it.id);n+=s.n;ok+=s.ok;if(s.n)done++;if(s.last==="ng")ng++;fl+=Hist.level(it.id);}
   return{n,ok,done,ng,fl,total:list.length};}
+/* 正答率の棒の色（2026-12-26 に4色へ）。表に出す四捨五入後の % で分ける */
+const RATE_COLORS=[[90,"var(--r90)","90%以上"],[80,"var(--r80)","80%以上"],[70,"var(--r70)","70%以上"],[0,"var(--r0)","70%未満"]];
+const rateColor=r=>r==null?"var(--line)":RATE_COLORS.find(([min])=>r>=min)[1];
+const rateKey=()=>h("p",{class:"rkey"},RATE_COLORS.map(([,c,t])=>h("span",null,h("i",{style:`background:${c}`}),t)));
 /* 表の1行。試験回別は 件数・解答済・正答率・棒・前回×、科目・分類別（byCat）は 件数・正答率・棒・フラグの残り/総数・残りの割合 */
 function rowCells(label,a,cls,byCat){
   const r=pct(a.ok,a.n),num=(text,c="")=>h("td",{class:"r num"+c,text});
-  const color=r==null?"var(--line)":r>=75?"var(--ok)":r>=50?"var(--warn)":"var(--ng)";
   return h("tr",{class:cls},h("td",null,label),num(a.total),byCat?null:num(a.done),num(r==null?"–":r+"%"),
-    h("td",null,h("div",{class:"bar"},h("i",{style:`width:${r??0}%;background:${color}`}))),
+    h("td",null,h("div",{class:"bar"},h("i",{style:`width:${r??0}%;background:${rateColor(r)}`}))),
     byCat?[num(`${a.fl}/${a.total*3}`," tfl"),num(restPct(a.fl,a.total*3)," tfl")]:num(a.ng||""));}
 /* フラグの残りの割合。四捨五入するが、残っているのに0%、減っているのに100%とは出さない */
 const restPct=(n,max)=>!max?"–":n<=0?"0%":n>=max?"100%":Math.min(99,Math.max(1,Math.round(n/max*100)))+"%";
@@ -103,7 +106,7 @@ function viewStats(){
   const allShut=statShut.length===CATS.length;
   s.append(h("div",{class:"panel"},h("div",{class:"panel-head"},h("h2",{text:"科目・分類別"}),
       h("button",{class:"btn small",style:"margin-left:auto",text:allShut?"すべて開く":"すべてたたむ",onclick:()=>foldStat(allShut?[]:CATS.map(c=>c.code))})),h("div",{class:"table-wrap"},h("table",null,thead("科目・分類",U,true),tb)),
-    h("p",{class:"hint",text:"色は 75%以上・50%以上・50%未満 の目安です（合格基準とは関係ありません）。"}),
+    rateKey(),h("p",{class:"hint",text:"棒の色は正答率の目安です（合格基準とは関係ありません）。"}),
     h("p",{class:"hint",text:`「フラグ」は、残り／総数です。残りは各${U}の今のフラグの数（理解度 0〜3）の合計、総数は${U}数×3（すべてフラグ 3 のとき）です。右端はその割合です。`})));
   const exams=[...new Set(L.map(examKey))].sort().reverse();
   if(PAST)s.append(scoreTable(exams,M));

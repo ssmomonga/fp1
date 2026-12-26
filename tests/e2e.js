@@ -322,6 +322,12 @@ test("1回分の得点の記録：8回分", async page => {
   eq(await page.$eval(row + " td:nth-child(2)", e => e.textContent), "8", "古い10回分が残っていても8回を表示"); ok(!(await txt(page, row)).includes("42・"), "古い2回は出さない");
   eq(await ev(page, () => { Hist.addScore("202601", { c: 40, n: 50 }); return Hist.scores["202601"].map(x => x.c); }), [23, 24, 25, 26, 27, 28, 29, 40], "記録後は8回");
 });
+test("成績：正答率の棒の色（70・80・90%で4色）", async page => {
+  eq(await ev(page, () => [null, 0, 69, 70, 79, 80, 89, 90, 100].map(rateColor)), ["--line", "--r0", "--r0", "--r70", "--r70", "--r80", "--r80", "--r90", "--r90"].map(x => `var(${x})`), "境目");
+  await page.click('#tabs a:has-text("成績")'); await page.waitForSelector(".rkey");
+  eq(await texts(page, ".rkey span"), ["90%以上", "80%以上", "70%以上", "70%未満"], "凡例");
+  eq(new Set(await page.$$eval(".rkey i", e => e.map(x => getComputedStyle(x).backgroundColor))).size, 4, "4色とも違う");
+});
 test("成績：科目ごとにたためる", async page => {
   await page.click('#tabs a:has-text("成績")'); await page.waitForSelector(".cal");
   const P2 = '.panel:has(h2:text("科目・分類別"))', rows = () => page.$$eval(P2 + " tbody tr", r => r.length);
