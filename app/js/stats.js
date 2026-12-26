@@ -49,8 +49,9 @@ function calendarPanel(mode,U){
   const fk="f"+MODES[mode].k;   // フラグ総数（その日の最後の値）
   const flagOf=k=>typeof Hist.daily[k]?.[fk]==="number"?Hist.daily[k][fk]:null;
   const g=h("div",{class:"cal"});
-  WEEK.split("").forEach((w,i)=>g.append(h("div",{class:"cal-w"+(i===0?" sun":i===6?" sat":""),text:w})));
-  for(let i=0;i<first.getDay();i++)g.append(h("div",{class:"cal-e"}));
+  const lead=(first.getDay()+6)%7;   // 月曜始まり。1日の前の空きマスの数
+  for(const i of[1,2,3,4,5,6,0])g.append(h("div",{class:"cal-w"+(i===0?" sun":i===6?" sat":""),text:WEEK[i]}));
+  for(let i=0;i<lead;i++)g.append(h("div",{class:"cal-e"}));
   let mn=0,mok=0,md=0;   // 月の合計
   for(let d=1;d<=days;d++){
     const k=dayKey(new Date(y,mo,d)),v=ds[k],has=!!(v&&v.n),wd=(first.getDay()+d-1)%7,fl=flagOf(k);

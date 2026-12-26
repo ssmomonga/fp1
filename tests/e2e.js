@@ -328,6 +328,16 @@ test("成績：正答率の棒の色（70・80・90%で4色）", async page => {
   eq(await texts(page, ".rkey span"), ["90%以上", "80%以上", "70%以上", "70%未満"], "凡例");
   eq(new Set(await page.$$eval(".rkey i", e => e.map(x => getComputedStyle(x).backgroundColor))).size, 4, "4色とも違う");
 });
+test("成績：カレンダーは月曜始まり", async page => {
+  await page.click('#tabs a:has-text("成績")'); await page.waitForSelector(".cal");
+  eq(await texts(page, ".cal-w"), ["月", "火", "水", "木", "金", "土", "日"], "曜日の見出し");
+  for (const [y, m, lead, days] of [[2026, 10, 6, 30], [2026, 5, 0, 30], [2026, 7, 5, 31], [2026, 1, 6, 28]]) {   // 11月＝日曜、6月＝月曜、8月＝土曜、2月＝日曜で始まる
+    await ev(page, a => { calYM = a; render(); }, [y, m]);
+    const c = await page.$$eval(".cal > *", e => e.slice(7).map(x => [x.className, x.querySelector(".cd")?.textContent || ""]));
+    eq([c.filter(x => x[0] === "cal-e").length >= lead, c.findIndex(x => x[1] === "1"), c.filter(x => x[1]).length], [true, lead, days], `${y}年${m + 1}月`);
+    ok(c.every((x, i) => !x[1] || (/ sat/.test(x[0]) === (i % 7 === 5) && / sun/.test(x[0]) === (i % 7 === 6))), `${m + 1}月：土日の色の列`); }
+  eq(page.errors, [], "エラー");
+});
 test("成績：全体の欄の並び（4行）", async page => {
   await page.setViewportSize({ width: 390, height: 844 }); await page.click('#tabs a:has-text("成績")'); await page.waitForSelector(".total");
   for (const [m, U] of [["過去問（基礎編）", "問"], ["過去問（応用編）", "問"], ["一問一答", "肢"]]) {

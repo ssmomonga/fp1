@@ -1,7 +1,7 @@
 /* FP1級 過去問ドリル サービスワーカー
    同じサイトのファイルは「ネットワーク優先・失敗したらキャッシュ」。オフラインでも前回取得した版で動く。
    Firebase や Google Fonts など他サイトへの通信には関与しない。 */
-const CACHE = "fp1-v20";
+const CACHE = "fp1-v21";
 const CORE = ["./", "./index.html", "./style.css",
   "./js/core.js", "./js/store.js", "./js/drill.js", "./js/quiz.js", "./js/oyo.js", "./js/stats.js", "./js/about.js",
   "./questions.json", "./past.json", "./oyo.json", "./manifest.webmanifest", "./firebase-config.js",
