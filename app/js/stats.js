@@ -93,13 +93,12 @@ function viewStats(){
     [["limb","一問一答"],["past","過去問（基礎編）"],...(OITEMS.length?[["oyo","過去問（応用編）"]]:[])].map(([v,l])=>h("button",{"aria-pressed":String(M===v),text:l,onclick:()=>{statMode=v;lsSet("fp1.statMode",v);render();}})))));
   // 全体
   const t=agg(L),big=(v,l)=>h("div",null,h("b",{text:v}),h("span",{text:l}));
-  s.append(h("div",{class:"panel"},h("h2",{text:MODES[M].name+"の全体"}),h("div",{class:"big"},
-    big(t.total,"収録"+U+"数"),
-    big(t.done,"解いたことのある"+U),
-    big((pct(t.ok,t.n)??"–")+(t.n?"%":""),`正答率（各${U}の直近8回）`),
-    big(t.ng,"前回不正解"),
-    big(L.reduce((a,it)=>a+Hist.level(it.id),0),`フラグ総数（最大 ${L.length*3}）`),
-    ...[0,1,2,3].map(n=>big(L.filter(it=>Hist.level(it.id)===n).length,"フラグ "+n)))));
+  const line=(...x)=>h("div",{class:"big"},x);   // 1行分（並びは 2026-12-26 ユーザー指定）
+  s.append(h("div",{class:"panel total"},h("h2",{text:MODES[M].name+"の全体"}),
+    line(big(t.total,"収録"+U+"数"),big(t.done,"解いたことのある"+U),big(t.ng,"前回不正解")),
+    line(big((pct(t.ok,t.n)??"–")+(t.n?"%":""),`正答率（各${U}の直近8回）`)),
+    line(...[0,1,2,3].map(n=>big(L.filter(it=>Hist.level(it.id)===n).length,"フラグ "+n))),
+    line(big(t.fl,`フラグ総数（最大 ${L.length*3}）`))));
   s.append(calendarPanel(M,U));
   // 科目・分類別
   const tb=h("tbody");

@@ -328,6 +328,15 @@ test("成績：正答率の棒の色（70・80・90%で4色）", async page => {
   eq(await texts(page, ".rkey span"), ["90%以上", "80%以上", "70%以上", "70%未満"], "凡例");
   eq(new Set(await page.$$eval(".rkey i", e => e.map(x => getComputedStyle(x).backgroundColor))).size, 4, "4色とも違う");
 });
+test("成績：全体の欄の並び（4行）", async page => {
+  await page.setViewportSize({ width: 390, height: 844 }); await page.click('#tabs a:has-text("成績")'); await page.waitForSelector(".total");
+  for (const [m, U] of [["過去問（基礎編）", "問"], ["過去問（応用編）", "問"], ["一問一答", "肢"]]) {
+    await page.click(`button:has-text("${m}")`);
+    const r = await page.$$eval(".total .big", b => b.map(x => [...x.children].map(d => [d.lastChild.textContent.replace(/（最大.*/, ""), d.getBoundingClientRect().top])));
+    eq(r.map(x => x.map(y => y[0])), [["収録" + U + "数", "解いたことのある" + U, "前回不正解"], ["正答率（各" + U + "の直近8回）"], ["フラグ 0", "フラグ 1", "フラグ 2", "フラグ 3"], ["フラグ総数"]], m + "：並び");
+    ok(r.every(x => new Set(x.map(y => y[1])).size === 1), m + "：各行が途中で折り返さない"); }
+  eq(page.errors, [], "エラー");
+});
 test("成績：フラグの数ごとの問題数", async page => {
   await ev(page, () => { ITEMS.filter(x => x.cat === "C").slice(0, 6).forEach((x, i) => Hist.setLevel(x.id, i < 3 ? 0 : i < 5 ? 1 : 2)); });
   await page.click('#tabs a:has-text("成績")'); await page.waitForSelector(".flt");
@@ -411,12 +420,12 @@ test("成績：全体・カレンダー・フラグ+1・リセット", async pag
   const big = await texts(page, ".big b");
   eq(big[0], String(Q.length), "収録肢数");
   eq(big[1], "10", "解いたことのある肢");
-  eq(big[4], String(Q.length * 3), "フラグ総数");
+  eq(big[8], String(Q.length * 3), "フラグ総数");
   ok(await page.$(".cal-d.today .cn"), "今日のマスに数");
   ok((await txt(page, ".cal-d.today")).includes("10"), "今日10肢");
   ok(await page.$(".cal-d.today .cf"), "フラグ総数の旗");
   await page.click('button:has-text("フラグをすべて +1")'); await page.click('button:has-text("+1 する")');
-  eq((await texts(page, ".big b"))[4], String(Q.length * 3), "3は3のまま");
+  eq((await texts(page, ".big b"))[8], String(Q.length * 3), "3は3のまま");
   await ev(page, () => { Hist.setLevel("202601-k01-1", 1); render(); });
   await page.click('button:has-text("フラグをすべて +1")'); await page.click('button:has-text("+1 する")');
   eq(await ev(page, () => Hist.level("202601-k01-1")), 2, "+1");
