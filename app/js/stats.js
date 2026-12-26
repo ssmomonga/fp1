@@ -24,6 +24,13 @@ function rowCells(label,a,cls,byCat){
     byCat?[num(`${a.fl}/${a.total*3}`," tfl"),num(restPct(a.fl,a.total*3)," tfl")]:num(a.ng||""));}
 /* フラグの残りの割合。四捨五入するが、残っているのに0%、減っているのに100%とは出さない */
 const restPct=(n,max)=>!max?"–":n<=0?"0%":n>=max?"100%":Math.min(99,Math.max(1,Math.round(n/max*100)))+"%";
+/* フラグの数（理解度 0〜3）ごとの件数。全体と科目別（2026-12-26） */
+function flagTable(L,U){
+  const row=(label,l,cls)=>h("tr",{class:cls},h("td",null,label),
+    [0,1,2,3].map(n=>h("td",{class:"r num",text:l.filter(it=>Hist.level(it.id)===n).length})),h("td",{class:"r num",text:l.length}));
+  return h("div",{class:"panel"},h("h2",{text:`フラグの数ごとの${U}数`}),h("div",{class:"table-wrap"},h("table",{class:"flt"},
+    h("thead",null,h("tr",null,h("th",{text:"科目"}),[0,1,2,3].map(n=>h("th",{class:"r",text:"フラグ"+n})),h("th",{class:"r",text:"計"}))),
+    h("tbody",null,row("全体",L,"main"),CATS.map(c=>[c,L.filter(it=>it.cat===c.code)]).filter(([,l])=>l.length).map(([c,l])=>row(`${c.code} ${CSHORT[c.code]}`,l,"sub"))))));}
 function thead(first,u,byCat){
   const r=text=>h("th",{class:"r",text});
   return h("thead",null,h("tr",null,h("th",{text:first}),r(u+"数"),byCat?null:r("解答済"),r("正答率"),h("th",{text:""}),
@@ -108,6 +115,7 @@ function viewStats(){
       h("button",{class:"btn small",style:"margin-left:auto",text:allShut?"すべて開く":"すべてたたむ",onclick:()=>foldStat(allShut?[]:CATS.map(c=>c.code))})),h("div",{class:"table-wrap"},h("table",null,thead("科目・分類",U,true),tb)),
     rateKey(),h("p",{class:"hint",text:"棒の色は正答率の目安です（合格基準とは関係ありません）。"}),
     h("p",{class:"hint",text:`「フラグ」は、残り／総数です。残りは各${U}の今のフラグの数（理解度 0〜3）の合計、総数は${U}数×3（すべてフラグ 3 のとき）です。右端はその割合です。`})));
+  s.append(flagTable(L,U));
   const exams=[...new Set(L.map(examKey))].sort().reverse();
   if(PAST)s.append(scoreTable(exams,M));
   s.append(h("div",{class:"panel"},h("h2",{text:"試験回別"}),h("div",{class:"table-wrap"},h("table",null,thead("試験回",U),

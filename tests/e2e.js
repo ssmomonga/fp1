@@ -328,6 +328,18 @@ test("成績：正答率の棒の色（70・80・90%で4色）", async page => {
   eq(await texts(page, ".rkey span"), ["90%以上", "80%以上", "70%以上", "70%未満"], "凡例");
   eq(new Set(await page.$$eval(".rkey i", e => e.map(x => getComputedStyle(x).backgroundColor))).size, 4, "4色とも違う");
 });
+test("成績：フラグの数ごとの問題数", async page => {
+  await ev(page, () => { ITEMS.filter(x => x.cat === "C").slice(0, 6).forEach((x, i) => Hist.setLevel(x.id, i < 3 ? 0 : i < 5 ? 1 : 2)); });
+  await page.click('#tabs a:has-text("成績")'); await page.waitForSelector(".flt");
+  const rows = () => page.$$eval(".flt tbody tr", r => r.map(x => [...x.cells].map(c => c.textContent)));
+  const n = await ev(page, () => [ITEMS.length, ITEMS.filter(x => x.cat === "C").length]);
+  let r = await rows(); eq(r.length, 7, "全体と6科目"); eq(r[0], ["全体", "3", "2", "1", String(n[0] - 6), String(n[0])], "全体"); eq(r[3], ["C 金融", "3", "2", "1", String(n[1] - 6), String(n[1])], "金融");
+  for (const m of ["過去問（基礎編）", "過去問（応用編）"]) {
+    await page.click(`button:has-text("${m}")`); r = await rows();
+    ok(r.every(x => +x[1] + +x[2] + +x[3] + +x[4] === +x[5]), m + "：行の合計"); ok([1, 2, 3, 4, 5].every(k => r.slice(1).reduce((a, x) => a + +x[k], 0) === +r[0][k]), m + "：科目の合計＝全体");
+    eq(+r[0][5], await ev(page, () => MODES[statMode].list().length), m + "：件数"); }
+  eq(page.errors, [], "エラー");
+});
 test("成績：科目ごとにたためる", async page => {
   await page.click('#tabs a:has-text("成績")'); await page.waitForSelector(".cal");
   const P2 = '.panel:has(h2:text("科目・分類別"))', rows = () => page.$$eval(P2 + " tbody tr", r => r.length);
