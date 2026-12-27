@@ -31,6 +31,7 @@ const Hist={
   exists:new Set(),     // サーバーにある履歴の年度回
   col:null,loaded:false,
   pending:emptyPending(),flushing:false,
+  sending:emptyPending(),   // 送信中でまだ返事が来ていない変更。返事が来るまで捨てない
 
   async init(){
     this.readyP=new Promise(r=>this._ready=r);   // サーバーの履歴を読めたら true、読めなければ false で解決
@@ -65,9 +66,10 @@ const Hist={
         if(D)single[D.doc]=s.data()?.[D.k]||{};
       }
       // 未送信の変更を上に重ねる
-      for(const[ek,m]of Object.entries(this.pending.h))docs[ek]={...(docs[ek]||{}),...m};
+      // （送信中の分も重ねる。1つ目の書き込みの通知が届いた時点では、残りの記録はまだサーバーに無い）
+      for(const P of[this.sending,this.pending])for(const[ek,m]of Object.entries(P.h))docs[ek]={...(docs[ek]||{}),...m};
       this.docs=docs;this.exists=ex;
-      for(const D of SINGLE_DOCS){this[D.p]={...(single[D.doc]||{}),...this.pending[D.k]};this.hasDoc[D.doc]=D.doc in single;}
+      for(const D of SINGLE_DOCS){this[D.p]={...(single[D.doc]||{}),...this.sending[D.k],...this.pending[D.k]};this.hasDoc[D.doc]=D.doc in single;}
       this.loaded=true;setNote(label);
       if(first&&!snap.metadata.fromCache){   // 前回送れなかった分を送る
         first=false;this._ready(true);if(this.hasPending())this.flush();}
@@ -80,7 +82,12 @@ const Hist={
   persist(...props){
     if(this.mode==="db")this.savePending();
     else for(const p of props)lsSet(LOCAL_KEYS[p],this[p]);},
-  savePending(){lsSet(PKEY,this.pending);},
+  /* 送信中の分も一緒に端末へ残す（送信中に閉じても次回起動時に送り直せるように） */
+  savePending(){
+    const all=emptyPending();
+    for(const P of[this.sending,this.pending])for(const k of Object.keys(all))
+      for(const[id,v]of Object.entries(P[k]))all[k][id]=k==="h"?{...(all.h[id]||{}),...v}:v;
+    lsSet(PKEY,all);},
   hasPending(){return Object.values(this.pending).some(m=>Object.keys(m||{}).length>0);},
   /* 1つの記録の1項目を書き換える（通信しない） */
   setOne(p,k,key,v){
@@ -159,29 +166,31 @@ const Hist={
   async flush(){
     if(this.mode!=="db"||this.flushing||!this.hasPending())return;
     this.flushing=true;
-    const snap=this.pending;this.pending=emptyPending();this.savePending();
+    const snap=this.sending=this.pending;this.pending=emptyPending();
     const fail=emptyPending();let failed=false;
     for(const[ek,m]of Object.entries(snap.h)){
+      if(!(ek in snap.h))continue;   // 送信中にリセットされた
       try{
         const ref=this.col.doc("h-"+ek);
         if(this.exists.has(ek))await ref.update({h:m});
-        else{await ref.set({h:this.docs[ek]||m});this.exists.add(ek);}
+        else{await ref.set({h:{...(this.docs[ek]||{}),...m}});this.exists.add(ek);}
       }catch(e){fail.h[ek]=m;failed=true;}}
     for(const D of SINGLE_DOCS){
       const m=snap[D.k];if(!Object.keys(m).length)continue;
       try{
         const ref=this.col.doc(D.doc);
         if(this.hasDoc[D.doc])await ref.update({[D.k]:m});
-        else{await ref.set({[D.k]:this[D.p]});this.hasDoc[D.doc]=true;}
+        else{await ref.set({[D.k]:{...this[D.p],...m}});this.hasDoc[D.doc]=true;}
       }catch(e){fail[D.k]=m;failed=true;}}
     if(failed){
-      for(const[ek,m]of Object.entries(fail.h))this.pending.h[ek]={...m,...(this.pending.h[ek]||{})};
+      for(const[ek,m]of Object.entries(fail.h))if(ek in snap.h)this.pending.h[ek]={...m,...(this.pending.h[ek]||{})};
       for(const D of SINGLE_DOCS)this.pending[D.k]={...fail[D.k],...this.pending[D.k]};
-      this.savePending();toast("履歴を保存できませんでした。次の操作のときに再送します");}
+      toast("履歴を保存できませんでした。次の操作のときに再送します");}
+    this.sending=emptyPending();this.savePending();
     this.flushing=false;},
 
   async clearAll(){   // 解答履歴をすべて消し、フラグ（理解度）も初期状態（すべて 3）に戻す（2026-12-15）
-    this.pending.h={};this.savePending();
+    this.pending.h={};for(const ek of Object.keys(this.sending.h))delete this.sending.h[ek];this.savePending();
     if(this.mode==="db"){for(const ek of Object.keys(this.docs))await this.col.doc("h-"+ek).delete();this.exists=new Set();}
     this.docs={};this.persist("docs");
     await this.setAllLevels(()=>3);},

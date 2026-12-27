@@ -23,7 +23,12 @@ function fakeClaude(opts) {
   const merge = (a, b) => { const o = { ...(a || {}) }; for (const [k, v] of Object.entries(b)) o[k] = v && typeof v === "object" && !Array.isArray(v) ? merge(o[k], v) : v; return o; };
   let listeners = [];
   const emit = () => { const d = load(); const snap = { metadata: { fromCache: false }, docs: Object.keys(d).map(id => ({ id, data: () => JSON.parse(JSON.stringify(d[id])) })) }; listeners.forEach(f => setTimeout(() => f(snap), 0)); };
-  const write = (id, fn) => { if (localStorage.getItem("__fakedb_fail") === "1") return Promise.reject({ code: "unavailable" }); const d = load(); fn(d); save(d); localStorage.setItem(W, String(+(localStorage.getItem(W) || 0) + 1)); emit(); return Promise.resolve(); };
+  const write = (id, fn) => { if (localStorage.getItem("__fakedb_fail") === "1") return Promise.reject({ code: "unavailable" });
+    if (localStorage.getItem("__fakedb_hang") === "1") return new Promise(() => {});   // 返事が来ない（オフライン・送信中に閉じた）
+    const ms = +localStorage.getItem("__fakedb_delay");   // 通信の時間。書き込みの返事より先に、変更の通知が届く
+    if (ms) return new Promise(r => setTimeout(() => { put(id, fn); setTimeout(r, ms); }, ms));
+    put(id, fn); return Promise.resolve(); };
+  const put = (id, fn) => { const d = load(); fn(d); save(d); localStorage.setItem(W, String(+(localStorage.getItem(W) || 0) + 1)); emit(); };
   const col = {
     doc: id => ({ set: v => write(id, d => { d[id] = merge(d[id], v); }), update: v => write(id, d => { d[id] = merge(d[id], v); }), delete: () => write(id, d => { delete d[id]; }) }),
     onSnapshot: (next) => { listeners.push(next); emit(); return () => { listeners = listeners.filter(f => f !== next); }; },
@@ -603,6 +608,34 @@ test("db：ほかの肢の履歴を消さない（入れ子の更新）", async 
   const db = await ev(page, () => JSON.parse(localStorage.getItem("__fakedb")));
   eq(Object.keys(db["h-202601"].h).sort(), ["202601-k01-1", "202601-k02-1"], "両方残る");
 }, { db: true });
+const slowDb = () => localStorage.setItem("__fakedb_delay", "40");
+const doc = page => ev(page, () => JSON.parse(localStorage.getItem("__fakedb")) || {});
+test("db：初めての同期で、続けて送っても得点などが空にならない", async page => {
+  await ev(page, async () => { Hist.record("202601-k01-1", true); Hist.record("202602-k01-1", false); Hist.setLevel("202601-k01-1", 1); Hist.addScore("202601", { c: 30, n: 50 }); await Hist.flush(); });
+  await page.waitForTimeout(100); const d = await doc(page), day = Object.values(d.daily.d)[0];
+  eq([d["h-202601"].h["202601-k01-1"]?.length, d["h-202602"].h["202602-k01-1"]?.length, d.levels.l["202601-k01-1"], d.scores.s["202601"]?.[0].c, day?.l], [1, 1, 1, 30, 2], "すべて保存");
+}, { db: true, init: slowDb });
+test("db：送信中に次の問題を解いても、日ごとの数と画面の記録が減らない", async page => {
+  const r = await ev(page, async () => {
+    Hist.record("202601-k01-1", true); await Hist.flush(); await new Promise(r => setTimeout(r, 100));
+    Hist.record("202601-k02-1", true); Hist.addScore("202601", { c: 30, n: 50 }); const p = Hist.flush();
+    await new Promise(r => setTimeout(r, 60));   // 履歴の書き込みの通知だけが届いた時点
+    const mid = [Hist.get("202601-k02-1").length, (Hist.scores["202601"] || []).length];
+    Hist.record("202601-k03-1", true); await p; await Hist.flush(); await new Promise(r => setTimeout(r, 100)); return mid; });
+  eq(r, [1, 1], "送信中の画面側の記録"); eq(Object.values((await doc(page)).daily.d)[0].l, 3, "日ごとの解答数");
+}, { db: true, init: slowDb });
+test("db：送信中に閉じても、次に開いたときに送り直す", async page => {
+  await ev(page, () => { localStorage.setItem("__fakedb_hang", "1"); Hist.record("202601-k01-1", true); Hist.addScore("202601", { c: 30, n: 50 }); Hist.flush(); });
+  await page.waitForTimeout(50); await ev(page, () => localStorage.setItem("__fakedb_hang", "0"));
+  await page.reload(); await page.waitForTimeout(500); const d = await doc(page);
+  eq([d["h-202601"]?.h["202601-k01-1"]?.length, d.scores?.s["202601"]?.length], [1, 1], "送り直し");
+  eq(await ev(page, () => Object.values(JSON.parse(localStorage.getItem("fp1.pending"))).map(m => Object.keys(m).length)), [0, 0, 0, 0, 0], "送信待ちが空に");
+}, { db: true });
+test("db：送信中にリセットしても、消した履歴が戻らない", async page => {
+  await ev(page, async () => { Hist.record("202601-k01-1", true); Hist.record("202602-k01-1", true); const p = Hist.flush(); await new Promise(r => setTimeout(r, 50)); await Hist.clearAll(); await p; await Hist.flush(); });
+  await page.waitForTimeout(200); const d = await doc(page);
+  eq([Object.keys(d).filter(k => k.startsWith("h-")), await ev(page, () => Hist.get("202601-k01-1").length + Hist.get("202602-k01-1").length)], [[], 0], "履歴なし");
+}, { db: true, init: slowDb });
 
 (async () => {
   if (only[0] === "--list") return console.log(tests.map(t => t.name).join("\n"));   // テスト名の一覧だけを出す
