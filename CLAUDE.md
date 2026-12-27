@@ -13,7 +13,7 @@ FP技能検定1級 学科・基礎編の過去問を一肢一答（○×）で�
   - 同じ `app/index.html` を使う。iframe 内かつ claude 実行環境ありなら claude.ai 版、最上位で開かれたら PWA 版（`IS_PWA`）
   - PWA 版の同期: Firebase（Google ログイン＋Firestore）。`app/firebase-config.js` の `window.FP1_FIREBASE` が null の間は端末内保存。保存先は `users/<uid>/fp1/`（`h-<年度回>`・`flags`、書き込みは merge）。Firestore は配列の中の配列を保存できないため、履歴の各記録 `[正誤,時刻]` は `時刻×2＋正誤` の数値に変換して保存し、読み込み時に戻す（2026-12-05 修正。修正前は「次の肢へ」で保存に失敗し、未送信分は端末の `fp1.pending` に残っていた）。ルールは `firebase/firestore.rules`
   - 公開時は `tools/pages_wrap.py` が `app/` を `_site/` にコピーし、index.html に doctype・viewport（viewport-fit=cover）・セーフエリアの余白・基本リセットを付ける（Artifact が自動で付ける骨組みの代わり。これが無いとスマホでパソコン幅表示になる）。`app/index.html` 自体には骨組みを書かない（Artifact の規約）
-  - PWA 版の部品: `manifest.webmanifest`、`sw.js`（同一サイトはネットワーク優先・失敗時キャッシュ。questions.json を変えたら CACHE 名を上げてもよい。CSS・JS のファイルを増やしたら CORE にも足す。現在 fp1-v21。応用編の図も CORE に入れる。GitHub Pages の10分間のブラウザキャッシュで更新直後に古い版が出ないよう、2026-12-22 から `cache:"no-cache"` で毎回更新を確かめる）、`icons/`（2026-12-08 ユーザー作成のアイコンに差し替え: icon-128x128・192x192・512x512・apple-touch-icon〔180px〕。円形バッジで四隅は透明。Android の maskable 用 icon-maskable-512x512 は 512 版を80%に縮めて紺 #152944 の背景に載せて作成）
+  - PWA 版の部品: `manifest.webmanifest`、`sw.js`（同一サイトはネットワーク優先・失敗時キャッシュ。questions.json を変えたら CACHE 名を上げてもよい。CSS・JS のファイルを増やしたら CORE にも足す。現在 fp1-v22。同じ ssmomonga.github.io に宅建アプリ〔takken〕なども置くので、消すのも読むのも名前が `fp1-` で始まる自分のキャッシュだけ〔2026-12-27〕。応用編の図も CORE に入れる。GitHub Pages の10分間のブラウザキャッシュで更新直後に古い版が出ないよう、2026-12-22 から `cache:"no-cache"` で毎回更新を確かめる）、`icons/`（2026-12-08 ユーザー作成のアイコンに差し替え: icon-128x128・192x192・512x512・apple-touch-icon〔180px〕。円形バッジで四隅は透明。Android の maskable 用 icon-maskable-512x512 は 512 版を80%に縮めて紺 #152944 の背景に載せて作成）
   - claude.ai 版と PWA 版の保存先は別。移行は「成績」タブの書き出し（JSON）→取り込み（時刻で重複除去して直近8回、フラグは上書き）
 - リポジトリ: https://github.com/ssmomonga/fp1（公開設定。問題文の著作権リスクは説明済みで、公開はユーザー判断）
 
@@ -28,7 +28,7 @@ FP技能検定1級 学科・基礎編の過去問を一肢一答（○×）で�
   - `oyo.js` 応用編：本文の表示（richText）・入力の判定（gradeBlank）・設例ごとの出題（pickSets）。quiz.js の次に読み込む
   - `stats.js` 成績の画面（カレンダー・表・フラグ+1・リセット・書き出し取り込み）
   - `about.js` 使い方・収録情報の画面
-- `tests/e2e.js` … 回帰テスト（Playwright、`node tests/e2e.js`、33件。端末保存モードと claude.ai の db をまねた偽サーバーのモード）
+- `tests/e2e.js` … 回帰テスト（Playwright、`node tests/e2e.js`、34件。端末保存モードと claude.ai の db をまねた偽サーバーのモード）
 - `tests/snapshot.js` … 画面の HTML の比較（約27画面。リファクタリングの前後で見た目が変わっていないかを確かめる。使い方はファイル冒頭）
 - `app/figs/` … 問題の図（原本PDFから切り抜いたPNG。`figs/<問題id>.png`）
 - `app/questions.json` … 一問一答の出題データ（1肢1レコード）。`tools/build.py` で生成し、手で編集しない

@@ -173,6 +173,17 @@ test("矢印キーでフラグの増減（↑→で＋1、↓←で−1）", asy
   eq(await i.evaluate(e => e.selectionStart), 2, "入力中はカーソル移動"); await i.evaluate(e => e.blur()); eq(await press("ArrowDown"), 2, "応用編"); eq(page.errors, [], "エラー");
 });
 
+test("オフライン用の処理（sw.js）：ほかのアプリのキャッシュに触らない", async () => {
+  const src = fs.readFileSync(path.join(__dirname, "../app/sw.js"), "utf8"), on = {}, names = new Set(["fp1-v1", "fp1-v21", "takken-v1", "other"]), asked = [];
+  const self = { addEventListener: (k, f) => { on[k] = f; }, skipWaiting() {}, clients: { claim() {} }, location: { origin: "https://x.test" } };
+  const caches = { open: async n => { names.add(n); return { addAll: async () => {}, put: async () => {} }; }, keys: async () => [...names], delete: async n => names.delete(n), match: async (r, o) => { asked.push(o && o.cacheName); } };
+  new Function("self", "caches", "fetch", "Request", src)(self, caches, async () => { throw new Error("offline"); }, class { constructor(u) { this.url = u; } });
+  const run = async (k, e = {}) => { let p; on[k]({ ...e, waitUntil: x => { p = x; }, respondWith: x => { p = x; } }); await p; };
+  await run("install"); await run("activate");
+  const left = [...names].sort(), cur = left.find(n => n.startsWith("fp1-")); eq(left, [cur, "other", "takken-v1"], "残るキャッシュ"); ok(!["fp1-v1", "fp1-v21"].includes(cur), "今の版");
+  await run("fetch", { request: { method: "GET", url: "https://x.test/fp1/a.js" } }); eq(asked, [cur, cur], "オフライン時は自分のキャッシュだけを見る");
+});
+
 /* ---------- 過去問 ---------- */
 test("過去問：4択・解説の出し分け", async page => {
   await setF(page, { mode: "past" });

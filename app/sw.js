@@ -1,7 +1,8 @@
 /* FP1級 過去問ドリル サービスワーカー
    同じサイトのファイルは「ネットワーク優先・失敗したらキャッシュ」。オフラインでも前回取得した版で動く。
    Firebase や Google Fonts など他サイトへの通信には関与しない。 */
-const CACHE = "fp1-v21";
+// 同じ ssmomonga.github.io にほかのアプリ（takken など）も置くので、触ってよいのは名前が "fp1-" で始まるキャッシュだけ
+const PREFIX = "fp1-", CACHE = PREFIX + "v22";
 const CORE = ["./", "./index.html", "./style.css",
   "./js/core.js", "./js/store.js", "./js/drill.js", "./js/quiz.js", "./js/oyo.js", "./js/stats.js", "./js/about.js",
   "./questions.json", "./past.json", "./oyo.json", "./manifest.webmanifest", "./firebase-config.js",
@@ -13,7 +14,7 @@ self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE.map(u => new Request(u, {cache: "reload"})))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith(PREFIX) && k !== CACHE).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 self.addEventListener("fetch", e => {
@@ -23,5 +24,5 @@ self.addEventListener("fetch", e => {
   e.respondWith(fetch(req, {cache: "no-cache"}).then(res => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
     return res;
-  }).catch(() => caches.match(req, {ignoreSearch: true}).then(r => r || caches.match("./index.html"))));
+  }).catch(() => caches.match(req, {ignoreSearch: true, cacheName: CACHE}).then(r => r || caches.match("./index.html", {cacheName: CACHE}))));
 });
