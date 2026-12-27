@@ -62,7 +62,10 @@ const modeOfId=id=>/-o\d+$/.test(id)?"oyo":/-k\d+-[^-]+$/.test(id)?"limb":"past"
 function setOyo(sets){   // 設例の中の問を平らに並べ、試験回・科目・設例への参照を付ける
   OITEMS=sets.flatMap(s=>s.qs.map(q=>Object.assign(q,{year:s.year,round:s.round,cat:q.sub[0],set:s})));
   OBYID=new Map(OITEMS.map(x=>[x.id,x]));}
+let itemsLoaded;                                      // 3つのデータを読み終えたら、全部読めたかどうか（true/false）で解決
+const itemsLoadedP=new Promise(r=>itemsLoaded=r);
 async function loadItems(){
+  let pastOk=false,oyoOk=false;
   try{
     const r=await fetch("questions.json",{cache:"no-cache"});
     if(!r.ok)throw new Error(r.status);
@@ -71,8 +74,9 @@ async function loadItems(){
     dataState="ok";
     try{   // 過去問モードのデータ（読めなくても一問一答は使える）
       const pr=await fetch("past.json",{cache:"no-cache"});
-      if(pr.ok){PITEMS=(await pr.json()).filter(x=>x&&x.id);PBYID=new Map(PITEMS.map(x=>[x.id,x]));}
+      if(pr.ok){PITEMS=(await pr.json()).filter(x=>x&&x.id);PBYID=new Map(PITEMS.map(x=>[x.id,x]));pastOk=true;}
     }catch{}
-    try{const or=await fetch("oyo.json",{cache:"no-cache"});if(or.ok)setOyo(await or.json());}catch{}   // 応用編（読めなくてもほかは使える）
+    try{const or=await fetch("oyo.json",{cache:"no-cache"});if(or.ok){setOyo(await or.json());oyoOk=true;}}catch{}   // 応用編（読めなくてもほかは使える）
   }catch(e){dataState="error";}
+  itemsLoaded(dataState==="ok"&&pastOk&&oyoOk);
   render();}

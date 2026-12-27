@@ -33,16 +33,25 @@ function fakeClaude(opts) {
 
 let browser, failed = 0, passed = 0;
 const only = process.argv.slice(2);
-async function newPage({ db = false, init } = {}) {
+/* PWA 版でログイン済みの状態をまねる（firebase-config.js の代わりに読み込ませる。保存先は fakeClaude と同じ偽サーバー） */
+const fakeFirebase = () => `(${fakeClaude})();
+  const fakeCol = window.claude.use("db").then(d => d.collection("x")); delete window.claude;
+  window.FP1_FIREBASE = {};
+  FB.start = async () => { FB.user = { email: "test" }; const col = await fakeCol;
+    if (localStorage.getItem("__fakedb_readfail") === "1") col.onSnapshot = (next, err) => { setTimeout(() => err({ code: "unavailable" }), 0); };
+    return { user: FB.user, col }; };`;
+async function newPage({ db = false, init, fb = false, slow = [], broken = [] } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
   const page = await ctx.newPage();
   page.errors = [];
   page.on("pageerror", e => page.errors.push(e.message));
   if (db) await ctx.addInitScript(fakeClaude);
   if (init) await ctx.addInitScript(init);
-  await ctx.route("https://fp1.test/**", r => {
+  await ctx.route("https://fp1.test/**", async r => {
     const p = decodeURIComponent(new URL(r.request().url()).pathname).replace(/^\//, "") || "index.html";
-    if (p === "firebase-config.js") return r.fulfill({ body: "window.FP1_FIREBASE=null;", contentType: "text/javascript" });   // Firebase 同期は使わない
+    if (broken.includes(p)) return r.fulfill({ status: 500, body: "" });
+    if (slow.includes(p)) await new Promise(s => setTimeout(s, 700));
+    if (p === "firebase-config.js") return r.fulfill({ body: fb ? fakeFirebase() : "window.FP1_FIREBASE=null;", contentType: "text/javascript" });   // Firebase 同期は使わない
     const f = path.join(SITE, p);
     if (f.startsWith(SITE) && fs.existsSync(f) && fs.statSync(f).isFile()) r.fulfill({ body: fs.readFileSync(f), contentType: TYPES[f.split(".").pop()] || "application/octet-stream" });
     else r.fulfill({ status: 404, body: "" });
@@ -183,6 +192,28 @@ test("オフライン用の処理（sw.js）：ほかのアプリのキャッシ
   const left = [...names].sort(), cur = left.find(n => n.startsWith("fp1-")); eq(left, [cur, "other", "takken-v1"], "残るキャッシュ"); ok(!["fp1-v1", "fp1-v21"].includes(cur), "今の版");
   await run("fetch", { request: { method: "GET", url: "https://x.test/fp1/a.js" } }); eq(asked, [cur, cur], "オフライン時は自分のキャッシュだけを見る");
 });
+
+/* ---------- PWA 版：未ログインのときの履歴を、ログイン後に取り込む ---------- */
+const preLogin = () => { if (localStorage.getItem("__init")) return; localStorage.setItem("__init", "1");
+  localStorage.setItem("fp1.hist", JSON.stringify({ "202601": { "202601-k01-1": [[1, 2000]], "202601-k01": [[0, 2100]] }, "202602": { "202602-o51": [[1, 2200]] } }));
+  localStorage.setItem("__fakedb", JSON.stringify({ "h-202601": { h: { "202601-k01-1": [[0, 1000]] } } })); };
+const loginState = page => ev(page, () => ({ local: JSON.parse(localStorage.getItem("fp1.hist")), db: JSON.parse(localStorage.getItem("__fakedb")), pend: Object.keys((JSON.parse(localStorage.getItem("fp1.pending")) || {}).h || {}) }));
+const kept = (s, msg) => { eq(Object.keys(s.local || {}), ["202601", "202602"], msg + "：端末の履歴が残る"); eq([s.db["h-202601"].h, s.pend], [{ "202601-k01-1": [[0, 1000]] }, []], msg + "：サーバーは変えない"); };
+for (const f of ["questions.json", "past.json", "oyo.json"])
+  test(`PWA：${f} が遅くても、端末の履歴を消さずに取り込む`, async page => {
+    await page.waitForFunction(() => dataState === "ok" && OITEMS.length); await page.waitForTimeout(500);
+    const s = await loginState(page);
+    eq([s.local, s.db["h-202601"].h, s.db["h-202602"]?.h], [null, { "202601-k01-1": [[0, 1000], [1, 2000]], "202601-k01": [[0, 2100]] }, { "202602-o51": [[1, 2200]] }], "取り込み後");
+  }, { fb: true, init: preLogin, slow: [f] });
+for (const f of ["questions.json", "past.json", "oyo.json"])
+  test(`PWA：${f} が読めないときは取り込まず、端末の履歴を残す`, async page => {
+    await page.waitForTimeout(1200); kept(await loginState(page), f);
+  }, { fb: true, init: preLogin, broken: [f] });
+test("PWA：サーバーの履歴が読めないときは取り込まず、端末の履歴を残す", async page => {
+  await page.waitForTimeout(1200); kept(await loginState(page), "読み込みエラー");
+}, { fb: true, init: () => { localStorage.setItem("__fakedb_readfail", "1");
+  localStorage.setItem("fp1.hist", JSON.stringify({ "202601": { "202601-k01-1": [[1, 2000]] }, "202602": { "202602-o51": [[1, 2200]] } }));
+  localStorage.setItem("__fakedb", JSON.stringify({ "h-202601": { h: { "202601-k01-1": [[0, 1000]] } } })); } });
 
 /* ---------- 過去問 ---------- */
 test("過去問：4択・解説の出し分け", async page => {
@@ -552,6 +583,7 @@ test("db：ほかの肢の履歴を消さない（入れ子の更新）", async 
 }, { db: true });
 
 (async () => {
+  if (only[0] === "--list") return console.log(tests.map(t => t.name).join("\n"));   // テスト名の一覧だけを出す
   browser = await chromium.launch();
   for (const t of tests) {
     if (only.length && !only.some(o => t.name.includes(o))) continue;

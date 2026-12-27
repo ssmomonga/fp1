@@ -33,7 +33,7 @@ const Hist={
   pending:emptyPending(),flushing:false,
 
   async init(){
-    this.readyP=new Promise(r=>this._ready=r);   // サーバーの履歴を読み終えたら解決
+    this.readyP=new Promise(r=>this._ready=r);   // サーバーの履歴を読めたら true、読めなければ false で解決
     let db=null,uid=null;
     try{
       if(window.claude?.use){db=await claude.use("db");const user=await claude.use("user");uid=user?await user.id():null;}
@@ -49,7 +49,7 @@ const Hist={
       for(const[p,key]of Object.entries(LOCAL_KEYS))this[p]=lsGet(key,{});
       this.loaded=true;
       setNote(IS_PWA&&window.FP1_FIREBASE?"ログインしていません（この端末にのみ保存）":"履歴はこのブラウザにのみ保存");
-      this._ready();render();return;
+      this._ready(false);render();return;
     }
     this.mode="db";this.col=col;
     const pd=lsGet(PKEY,null);
@@ -70,9 +70,9 @@ const Hist={
       for(const D of SINGLE_DOCS){this[D.p]={...(single[D.doc]||{}),...this.pending[D.k]};this.hasDoc[D.doc]=D.doc in single;}
       this.loaded=true;setNote(label);
       if(first&&!snap.metadata.fromCache){   // 前回送れなかった分を送る
-        first=false;this._ready();if(this.hasPending())this.flush();}
+        first=false;this._ready(true);if(this.hasPending())this.flush();}
       if(!quiz||quiz.done)render();
-    },e=>{clearTimeout(timer);this.loaded=true;this._ready();setNote("履歴の保存先エラー（"+e.code+"）");render();});
+    },e=>{clearTimeout(timer);this.loaded=true;this._ready(false);setNote("履歴の保存先エラー（"+e.code+"）");render();});
   },
 
   get(id){return(this.docs[id.slice(0,6)]?.[id]||[]).slice(-HIST_MAX);},   // 以前の10回分が残っていても新しい8回だけ使う（保存は次に解いたとき8回になる）
@@ -299,8 +299,10 @@ async function boot(){
   // 未ログインのまま端末に記録した履歴は、ログイン後に一度だけ同期側へ取り込む
   await Hist.init();
   if(IS_PWA&&FB.user&&Hist.mode==="db"){
-    const ok=await Promise.race([Hist.readyP.then(()=>true),new Promise(r=>setTimeout(()=>r(false),15000))]);
+    const ok=await Promise.race([Hist.readyP,new Promise(r=>setTimeout(()=>r(false),15000))]);
     if(!ok)return;   // サーバーの履歴を読めないうちは取り込まない（上書きを防ぐ）
+    // importData は問題データに無い id を読み飛ばすので、全部読めてから取り込む。読めなければ端末の履歴を残し、次に開いたときに取り込む
+    if(!await itemsLoadedP)return;
     const lh=lsGet("fp1.hist",null),lf=lsGet("fp1.flags",null);
     if((lh&&Object.keys(lh).length)||(lf&&Object.keys(lf).length)){
       try{const n=await Hist.importData({app:"fp1",h:lh||{},f:lf||{}});try{localStorage.removeItem("fp1.hist");localStorage.removeItem("fp1.flags");}catch{}
