@@ -560,6 +560,8 @@ test("書き出しと取り込み", async page => {
 });
 test("使い方・収録情報", async page => {
   await page.click('#tabs a[data-v="about"]'); await page.waitForSelector('h2:has-text("問題番号の読み方")');
+  ok((await txt(page, "#appUrl")) === "https://ssmomonga.github.io/fp1/" && !/claude/i.test(await txt(page, "#main")), "URL は GitHub Pages だけ");
+  await page.click('button:has-text("URLをコピー")'); await page.waitForTimeout(50);
   ok((await txt(page, "#main")).includes("問題番号の読み方"), "読み方");
   eq((await page.$$("#main table tbody tr")).length, 8, "8回分");
   eq(page.errors, [], "エラー");

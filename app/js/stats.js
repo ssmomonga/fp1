@@ -158,11 +158,9 @@ function confirmPanel(o){
     go(o.yes,o.ask2?()=>{pendingConfirm.add(k2);render();}:run),stop));
   else p.append(h("div",null,h("button",{class:o.danger?"btn danger small":"btn small",text:o.open,onclick:()=>{pendingConfirm.add(o.key);render();}})));
   return p;}
-function transferPanel(){   // 書き出し・取り込み（claude.ai 版と PWA 版の間で移す）
+function transferPanel(){   // 書き出し・取り込み（控えを残す・別の端末やアカウントへ移す）
   const p=h("div",{class:"panel"},h("h2",{text:"履歴とフラグの書き出し・取り込み"}),
-    h("p",{class:"hint",text:IS_PWA
-      ?"claude.ai 版で書き出した内容をここに貼り付けて「取り込む」と、履歴とフラグをこのアプリ版へ移せます。"
-      :"「書き出す」で表示される内容をコピーし、アプリ版（PWA）の「成績」タブで取り込むと、履歴とフラグを移せます。"}));
+    h("p",{class:"hint",text:"「書き出す」で表示される内容をコピーして保存しておくと、記録の控えになります。控えを貼り付けて「取り込む」と、記録を戻したり、別のアカウントへ移したりできます。"}));
   const out=h("textarea",{id:"exportText",rows:"4",readonly:true,hidden:true,"aria-label":"書き出した内容"});
   const inp=h("textarea",{id:"importText",rows:"4",placeholder:"書き出した内容を貼り付け"});
   const doExport=()=>{
