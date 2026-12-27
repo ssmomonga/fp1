@@ -209,6 +209,28 @@ for (const f of ["questions.json", "past.json", "oyo.json"])
   test(`PWA：${f} が読めないときは取り込まず、端末の履歴を残す`, async page => {
     await page.waitForTimeout(1200); kept(await loginState(page), f);
   }, { fb: true, init: preLogin, broken: [f] });
+const setLocal = (local, db) => `if (!localStorage.getItem("__init")) { localStorage.setItem("__init", "1");
+  for (const [k, v] of Object.entries(${JSON.stringify(local)})) localStorage.setItem("fp1." + k, JSON.stringify(v));
+  localStorage.setItem("__fakedb", ${JSON.stringify(JSON.stringify(db))}); }`;
+const A = "202601-k01-1", B = "202601-k02-1", C = "202601-k03-1", sc = (c, t) => ({ c, n: 50, t });
+const LOCAL = { levels: { [A]: 0, [B]: 1, [C]: 0 }, scores: { "202601": [sc(30, 1000), sc(40, 3000)], "202602": [sc(25, 1500)] },
+  daily: { "2026-12-01": { l: 20, lo: 10, p: 5, po: 4, fl: 100 }, "2026-12-02": { l: 7, lo: 6, fl: 90 } } };
+test("PWA：ログイン前のフラグ・得点・日ごとの記録は、同期側に無い分だけ取り込む", async page => {
+  await page.waitForTimeout(600);
+  const r = await ev(page, () => { const d = JSON.parse(localStorage.getItem("__fakedb")); return { d, left: ["hist", "flags", "levels", "scores", "daily"].filter(k => localStorage.getItem("fp1." + k)), bak: JSON.parse(localStorage.getItem("fp1.preLogin")) }; });
+  eq([r.d.levels.l[A], r.d.levels.l[B], r.d.levels.l[C] ?? null], [2, 1, null], "フラグ：理解度か旧フラグがある肢は変えない");
+  eq(await ev(page, id => Hist.level(id), C), 2, "旧フラグの値のまま");
+  eq(r.d.scores.s, { "202601": [sc(30, 1000), sc(35, 2000), sc(40, 3000)], "202602": [sc(25, 1500)] }, "得点は時刻で合わせる");
+  eq([r.d.daily.d["2026-12-01"], r.d.daily.d["2026-12-02"]], [{ l: 3, lo: 2, fl: 200, p: 5, po: 4 }, { l: 7, lo: 6 }], "日ごとの記録");
+  eq([r.left, r.bak.levels], [[], LOCAL.levels], "端末から消し、控えを残す");
+  await page.reload(); await page.waitForTimeout(500);
+  eq(await ev(page, () => JSON.parse(localStorage.getItem("__fakedb")).scores.s["202601"].length), 3, "2回目の起動で増えない"); eq(page.errors, [], "エラー");
+}, { fb: true, init: setLocal(LOCAL, { levels: { l: { [A]: 2 } }, flags: { f: { [C]: 0 } }, scores: { s: { "202601": [sc(35, 2000)] } }, daily: { d: { "2026-12-01": { l: 3, lo: 2, fl: 200 } } } }) });
+test("PWA：初めて同期するときは、ログイン前の記録をすべて取り込む", async page => {
+  await page.waitForTimeout(600);
+  const d = await ev(page, () => JSON.parse(localStorage.getItem("__fakedb")));
+  eq([d.levels.l, d.scores.s, d.daily.d["2026-12-01"], d.daily.d["2026-12-02"]], [LOCAL.levels, LOCAL.scores, LOCAL.daily["2026-12-01"], LOCAL.daily["2026-12-02"]], "すべて入る");
+}, { fb: true, init: setLocal(LOCAL, {}) });
 test("PWA：サーバーの履歴が読めないときは取り込まず、端末の履歴を残す", async page => {
   await page.waitForTimeout(1200); kept(await loginState(page), "読み込みエラー");
 }, { fb: true, init: () => { localStorage.setItem("__fakedb_readfail", "1");

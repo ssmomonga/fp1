@@ -303,11 +303,30 @@ async function boot(){
     if(!ok)return;   // サーバーの履歴を読めないうちは取り込まない（上書きを防ぐ）
     // importData は問題データに無い id を読み飛ばすので、全部読めてから取り込む。読めなければ端末の履歴を残し、次に開いたときに取り込む
     if(!await itemsLoadedP)return;
-    const lh=lsGet("fp1.hist",null),lf=lsGet("fp1.flags",null);
-    if((lh&&Object.keys(lh).length)||(lf&&Object.keys(lf).length)){
-      try{const n=await Hist.importData({app:"fp1",h:lh||{},f:lf||{}});try{localStorage.removeItem("fp1.hist");localStorage.removeItem("fp1.flags");}catch{}
-        if(n)toast(`この端末の履歴（${n}肢分）を同期しました`);render();}catch(e){console.warn(e);}}}
+    const loc=Object.fromEntries(Object.entries(LOCAL_KEYS).map(([p,key])=>[p,lsGet(key,null)||{}]));
+    if(!Object.values(loc).some(m=>Object.keys(m).length))return;
+    try{
+      lsSet("fp1.preLogin",{...loc,savedAt:nowSec()});   // 取り込む前の控え（アプリでは使わない。直近の1回分だけ）
+      const n=await Hist.importData(onlyMissing(loc));
+      for(const key of Object.values(LOCAL_KEYS))try{localStorage.removeItem(key);}catch{}
+      toast(n?`この端末の履歴（${n}肢分）を同期しました`:"この端末の記録を同期しました");render();
+    }catch(e){console.warn(e);}}
 }
+/* 未ログイン時の記録 loc から、同期側に無い分だけを取り出して importData の形にする（2026-12-27 ユーザー指示。同期側の値は上書きしない）。
+   履歴と得点は importData が時刻で合わせるのでそのまま渡す */
+function onlyMissing(loc){
+  const pick=(m,f)=>Object.fromEntries(Object.entries(m).filter(([k,v])=>f(k,v)));
+  const noLevel=id=>Hist.levels[id]==null&&Hist.flags[id]==null;   // 理解度も旧フラグも無い
+  const firstSync=!Object.keys(Hist.levels).length&&!Object.keys(Hist.flags).length;
+  const d={};
+  for(const[day,v]of Object.entries(loc.daily)){
+    if(!v||typeof v!=="object")continue;
+    const cur=Hist.daily[day]||{},nv={};
+    for(const m of["l","p","o"])if(v[m]&&!cur[m]){nv[m]=v[m];nv[m+"o"]=v[m+"o"];}
+    // フラグ総数は端末側のフラグの合計なので、同期側にまだフラグが1つも無い（初めて同期する）ときだけ取り込む
+    if(firstSync)for(const m of["fl","fp","fo"])if(v[m]!=null)nv[m]=v[m];
+    if(Object.keys(nv).length)d[day]=nv;}
+  return{app:"fp1",h:loc.docs,f:pick(loc.flags,noLevel),l:pick(loc.levels,noLevel),s:loc.scores,d};}
 function accountPanel(){   // PWA 版で同期が設定済みかつ未ログインのとき、出題画面の上に出す
   if(!IS_PWA||!window.FP1_FIREBASE||FB.user||!FB.auth)return null;
   return h("div",{class:"panel resume"},h("span",{class:"msg",text:"Google アカウントでログインすると、スマホとパソコンで解答履歴とフラグを同期できます。"}),
