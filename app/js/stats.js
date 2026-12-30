@@ -24,6 +24,28 @@ function rowCells(label,a,cls,byCat){
     byCat?[num(`${a.fl}/${a.total*3}`," tfl"),num(restPct(a.fl,a.total*3)," tfl")]:num(a.ng||""));}
 /* フラグの残りの割合。四捨五入するが、残っているのに0%、減っているのに100%とは出さない */
 const restPct=(n,max)=>!max?"–":n<=0?"0%":n>=max?"100%":Math.min(99,Math.max(1,Math.round(n/max*100)))+"%";
+/* 帯グラフ。parts＝[[ラベル, 数, 色のクラス], …]。0 の部分は帯に出さず、凡例には数と割合を必ず出す（色だけに頼らない） */
+function band(name,parts,total){
+  const row=parts.map(([l,n,c])=>({l,n,c,r:restPct(n,total)}));
+  return[h("div",{class:"band",role:"img","aria-label":`${name}：`+row.map(x=>`${x.l} ${x.n}（${x.r}）`).join("、")},
+      row.filter(x=>x.n).map(x=>h("i",{class:x.c,style:`flex-grow:${x.n}`,title:`${x.l} ${x.n}（${x.r}）`}))),
+    h("div",{class:"bkey",style:`--n:${row.length}`},row.map(x=>h("div",null,h("span",null,h("i",{class:x.c}),x.l),h("b",{text:x.n}),h("small",{class:"num",text:x.r}))))];}
+/* サマリ（2026-12-30）。解いた数＝帯、正答率＝円、フラグの内訳＝帯、フラグ総数＝棒。並びは 2026-12-26 のユーザー指定のまま */
+function summaryPanel(L,U){
+  const t=agg(L),r=pct(t.ok,t.n),max=t.total*3,rk=r==null?null:RATE_COLORS.find(([min])=>r>=min);
+  const head=(label,v,rest)=>h("div",{class:"sh"},h("span",{text:label}),h("span",{class:"num"},h("b",{text:v}),rest));
+  return h("div",{class:"panel sum"},h("h2",{text:"サマリ"}),
+    h("div",{class:"sb"},head("解いたことのある"+U,t.done,` / ${t.total}${U}（${restPct(t.done,t.total)}）`),
+      band("前回の結果",[["前回正解",t.done-t.ng,"c-ok"],["前回不正解",t.ng,"c-ng"],["まだ解いていない",t.total-t.done,"c-no"]],t.total)),
+    h("div",{class:"sb ringrow"},
+      h("div",{class:"ring",role:"img","aria-label":"正答率 "+(r==null?"なし":r+"%"),style:`--p:${r??0};--c:${rateColor(r)}`},h("b",{text:r==null?"–":r+"%"})),
+      h("div",null,h("span",{class:"sl",text:"正答率"}),h("span",{class:"num",text:t.n?`${t.n}回中 ${t.ok}回 正解`:"まだ解答がありません"}),
+        h("small",{text:`各${U}の直近8回で計算`}),rk?h("p",{class:"rkey"},h("span",null,h("i",{style:`background:${rk[1]}`}),"色："+rk[2])):null)),
+    h("div",{class:"sb"},h("div",{class:"sh"},h("span",{text:"フラグの内訳"})),
+      band("フラグの内訳",[0,1,2,3].map(n=>["フラグ "+n,L.filter(it=>Hist.level(it.id)===n).length,"c-f"+n]),t.total)),
+    h("div",{class:"sb"},head("フラグ総数",t.fl,` / ${max}（残り ${restPct(t.fl,max)}）`),
+      h("div",{class:"bar flbar",role:"img","aria-label":`フラグの残り ${restPct(t.fl,max)}`},h("i",{style:`width:${max?t.fl/max*100:0}%`})),
+      h("small",{text:"棒が短くなるほど、理解が進んでいます"})));}
 /* フラグの数（理解度 0〜3）ごとの件数。全体と科目別（2026-12-26） */
 function flagTable(L,U){
   const row=(label,l,cls)=>h("tr",{class:cls},h("td",null,label),
@@ -92,14 +114,7 @@ function viewStats(){
   const M=MODES[statMode]&&MODES[statMode].list().length?statMode:"limb",PAST=M!=="limb",L=MODES[M].list(),U=MODES[M].U;
   s.append(h("div",{class:"panel"},h("h2",{text:"表示する成績"}),h("div",{class:"radio"},
     [["limb","一問一答"],["past","過去問（基礎編）"],...(OITEMS.length?[["oyo","過去問（応用編）"]]:[])].map(([v,l])=>h("button",{"aria-pressed":String(M===v),text:l,onclick:()=>{statMode=v;lsSet("fp1.statMode",v);render();}})))));
-  // 全体
-  const t=agg(L),big=(v,l)=>h("div",null,h("b",{text:v}),h("span",{text:l}));
-  const line=(...x)=>h("div",{class:"big"},x);   // 1行分（並びは 2026-12-26 ユーザー指定）
-  s.append(h("div",{class:"panel total"},h("h2",{text:MODES[M].name+"の全体"}),
-    line(big(t.total,"収録"+U+"数"),big(t.done,"解いたことのある"+U),big(t.ng,"前回不正解")),
-    line(big((pct(t.ok,t.n)??"–")+(t.n?"%":""),`正答率（各${U}の直近8回）`)),
-    line(...[0,1,2,3].map(n=>big(L.filter(it=>Hist.level(it.id)===n).length,"フラグ "+n))),
-    line(big(t.fl,`フラグ総数（最大 ${L.length*3}）`))));
+  s.append(summaryPanel(L,U));
   s.append(calendarPanel(M,U));
   // 科目・分類別
   const tb=h("tbody");

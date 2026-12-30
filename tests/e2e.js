@@ -348,7 +348,7 @@ test("応用編：全問の正解を入れると全問正解・記録・得点",
   const r = await ev(page, k => [Hist.scores[k].at(-1), Hist.daily[dayKey(new Date())]], ek);
   eq([r[0].c, r[0].n, r[0].b, r[0].bn], [15, 15, nb, nb], "得点の記録"); eq([r[1].o, r[1].oo, r[1].l || 0, r[1].p || 0], [15, 15, 0, 0], "日ごとの記録は別");
   await page.click('#tabs a:has-text("成績")'); await page.waitForSelector(".cal"); await page.click('button:has-text("過去問（応用編）")');
-  ok((await txt(page, '.panel:has(h2:text("1回分の得点"))')).includes("100%"), "得点の表"); ok((await txt(page, ".big")).includes("15"), "成績の全体");
+  ok((await txt(page, '.panel:has(h2:text("1回分の得点"))')).includes("100%"), "得点の表"); ok((await txt(page, ".sum")).includes("15"), "成績のサマリ");
 });
 test("応用編：誤答・○×の直し・パス・下書きと中断・読み返し", async page => {
   await setF(page, { mode: "oyo", ocount: "1", pick: "seq" }); await start(page);
@@ -407,14 +407,22 @@ test("成績：カレンダーは月曜始まり", async page => {
     ok(c.every((x, i) => !x[1] || (/ sat/.test(x[0]) === (i % 7 === 5) && / sun/.test(x[0]) === (i % 7 === 6))), `${m + 1}月：土日の色の列`); }
   eq(page.errors, [], "エラー");
 });
-test("成績：全体の欄の並び（4行）", async page => {
-  await page.setViewportSize({ width: 390, height: 844 }); await page.click('#tabs a:has-text("成績")'); await page.waitForSelector(".total");
+test("成績：サマリの並びと、グラフの数・割合", async page => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await ev(page, () => { for (const L of [ITEMS, PITEMS, OITEMS]) L.slice(0, 40).forEach((x, i) => { Hist.setLevel(x.id, i % 4); if (i < 20) Hist.setHist(x.id, i < 5 ? [[1, 1000], [0, 2000]] : [[1, 1000]]); }); });
+  await page.click('#tabs a:has-text("成績")'); await page.waitForSelector(".sum");
   for (const [m, U] of [["過去問（基礎編）", "問"], ["過去問（応用編）", "問"], ["一問一答", "肢"]]) {
     await page.click(`button:has-text("${m}")`);
-    const r = await page.$$eval(".total .big", b => b.map(x => [...x.children].map(d => [d.lastChild.textContent.replace(/（最大.*/, ""), d.getBoundingClientRect().top])));
-    eq(r.map(x => x.map(y => y[0])), [["収録" + U + "数", "解いたことのある" + U, "前回不正解"], ["正答率（各" + U + "の直近8回）"], ["フラグ 0", "フラグ 1", "フラグ 2", "フラグ 3"], ["フラグ総数"]], m + "：並び");
-    ok(r.every(x => new Set(x.map(y => y[1])).size === 1), m + "：各行が途中で折り返さない"); }
-  eq(page.errors, [], "エラー");
+    const N = await ev(page, () => MODES[statMode].list().length);
+    eq(await txt(page, ".sum h2"), "サマリ", m + "：見出し");
+    eq(await texts(page, ".sh > span:first-child, .sl"), ["解いたことのある" + U, "正答率", "フラグの内訳", "フラグ総数"], m + "：並び");
+    eq(await texts(page, ".sum b"), ["20", "15", "5", N - 20, "80%", "10", "10", "10", N - 30, 60 + (N - 40) * 3].map(String), m + "：数");
+    eq(await page.$$eval(".band", b => b.map(x => [...x.children].map(i => +i.style.flexGrow))), [[15, 5, N - 20], [10, 10, 10, N - 30]], m + "：帯の割合");
+    eq(await page.$eval(".ring", e => e.style.getPropertyValue("--p") + e.style.getPropertyValue("--c")), "80var(--r80)", m + "：円");
+    const w = await page.$eval(".flbar", e => e.firstChild.getBoundingClientRect().width / e.getBoundingClientRect().width); ok(Math.abs(w - (60 + (N - 40) * 3) / (N * 3)) < 0.01, m + "：フラグ総数の棒");
+    ok(await ev(page, () => document.documentElement.scrollWidth <= innerWidth), m + "：横にはみ出さない"); }
+  await ev(page, () => { Hist.docs = {}; render(); });
+  eq([(await texts(page, ".sum b"))[4], await page.$eval(".ring", e => e.style.getPropertyValue("--p"))], ["–", "0"], "未解答のとき"); eq(page.errors, [], "エラー");
 });
 test("成績：フラグの数ごとの問題数", async page => {
   await ev(page, () => { ITEMS.filter(x => x.cat === "C").slice(0, 6).forEach((x, i) => Hist.setLevel(x.id, i < 3 ? 0 : i < 5 ? 1 : 2)); });
@@ -496,15 +504,15 @@ test("成績：全体・カレンダー・フラグ+1・リセット", async pag
   for (let i = 0; i < 10; i++) { await page.keyboard.press("1"); await page.keyboard.press("Enter"); }
   await page.click('button:has-text("出題設定に戻る")');
   await page.click('#tabs a[data-v="stats"]'); await page.waitForSelector(".cal");
-  const big = await texts(page, ".big b");
-  eq(big[0], String(Q.length), "収録肢数");
-  eq(big[1], "10", "解いたことのある肢");
-  eq(big[8], String(Q.length * 3), "フラグ総数");
+  const big = await texts(page, ".sum b");   // 解いた数・前回正解・前回不正解・未解答・正答率・フラグ0〜3・フラグ総数
+  ok((await txt(page, ".sum")).includes(`/ ${Q.length}肢`), "収録肢数");
+  eq(big[0], "10", "解いたことのある肢");
+  eq(big[9], String(Q.length * 3), "フラグ総数");
   ok(await page.$(".cal-d.today .cn"), "今日のマスに数");
   ok((await txt(page, ".cal-d.today")).includes("10"), "今日10肢");
   ok(await page.$(".cal-d.today .cf"), "フラグ総数の旗");
   await page.click('button:has-text("フラグをすべて +1")'); await page.click('button:has-text("+1 する")');
-  eq((await texts(page, ".big b"))[8], String(Q.length * 3), "3は3のまま");
+  eq((await texts(page, ".sum b"))[9], String(Q.length * 3), "3は3のまま");
   await ev(page, () => { Hist.setLevel("202601-k01-1", 1); render(); });
   await page.click('button:has-text("フラグをすべて +1")'); await page.click('button:has-text("+1 する")');
   eq(await ev(page, () => Hist.level("202601-k01-1")), 2, "+1");
@@ -514,13 +522,13 @@ test("成績：全体・カレンダー・フラグ+1・リセット", async pag
   ok((await txt(page, ".confirm")).includes("最後の確認"), "2回目の確認");
   const b2 = await (await page.$('button:has-text("本当に消去する")')).boundingBox();
   ok(b2.x >= b1.x + b1.width, "連打で消えないよう、実行ボタンは1回目のボタンと重ならない");
-  eq((await texts(page, ".big b"))[1], "10", "2回目の確認まではまだ消えない");
+  eq((await texts(page, ".sum b"))[0], "10", "2回目の確認まではまだ消えない");
   await page.click('.confirm button:has-text("やめる")');
   ok(!(await page.$(".confirm")), "やめると確認を閉じる");
-  eq((await texts(page, ".big b"))[1], "10", "やめたら消えない");
+  eq((await texts(page, ".sum b"))[0], "10", "やめたら消えない");
   await page.click('button:has-text("解答履歴とフラグをリセット")'); await page.click('.confirm button:has-text("次へ")');
   await page.click('button:has-text("本当に消去する")');
-  eq((await texts(page, ".big b"))[1], "0", "履歴が消える");
+  eq((await texts(page, ".sum b"))[0], "0", "履歴が消える");
   eq(await ev(page, () => Hist.level("202601-k01-1")), 3, "フラグは3に");
   await page.click('.radio button:has-text("過去問（基礎編")');
   ok(await page.$('h2:has-text("1回分の得点")'), "過去問の得点表");

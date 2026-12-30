@@ -2,7 +2,7 @@
    同じサイトのファイルは「ネットワーク優先・失敗したらキャッシュ」。オフラインでも前回取得した版で動く。
    Firebase や Google Fonts など他サイトへの通信には関与しない。 */
 // 同じ ssmomonga.github.io にほかのアプリ（takken など）も置くので、触ってよいのは名前が "fp1-" で始まるキャッシュだけ
-const PREFIX = "fp1-", CACHE = PREFIX + "v26";
+const PREFIX = "fp1-", CACHE = PREFIX + "v27";
 const CORE = ["./", "./index.html", "./style.css",
   "./js/core.js", "./js/store.js", "./js/drill.js", "./js/quiz.js", "./js/oyo.js", "./js/stats.js", "./js/about.js",
   "./questions.json", "./past.json", "./oyo.json", "./manifest.webmanifest", "./firebase-config.js",
